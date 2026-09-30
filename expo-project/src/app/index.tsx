@@ -1,98 +1,368 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
 
-function getDevMenuHint() {
+// Usuário fixo para testar o login
+const usuarioFixo = {
+  email: 'admin@gmail.com',
+  senha: '123456',
+};
+
+// Exibe mensagens no navegador e no celular
+function mostrarMensagem(titulo: string, mensagem: string) {
   if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+    window.alert(`${titulo}: ${mensagem}`);
+  } else {
+    Alert.alert(titulo, mensagem);
   }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
+}
+
+export default function LoginScreen() {
+
+  // Dados digitados pelo usuário
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+
+  // Controla a visibilidade da senha
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+
+  // Função responsável pela validação do login
+  function fazerLogin() {
+
+    // Verifica se os campos estão vazios
+    if (email.trim() === '' || senha.trim() === '') {
+      mostrarMensagem(
+        'Atenção',
+        'Preencha o e-mail e a senha.'
+      );
+      return;
+    }
+
+    // Compara os dados com o usuário fixo
+    if (
+      email.trim().toLowerCase() === usuarioFixo.email &&
+      senha === usuarioFixo.senha
+    ) {
+      mostrarMensagem(
+        'Sucesso',
+        'Login realizado com sucesso!'
+      );
+
+    } else {
+      mostrarMensagem(
+        'Erro',
+        'E-mail ou senha incorretos!'
+      );
+    }
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={styles.conteudo}
+        keyboardShouldPersistTaps="handled"
+      >
+
+        {/* LOGO E TÍTULO */}
+        <View style={styles.cabecalho}>
+
+          <Image
+            source={require('../../assets/images/logo.png')}
+            style={styles.logoImagem}
+            resizeMode="contain"
+          />
+          <Text style={styles.titulo}>
+            Bem-vindo(a)!
+          </Text>
+
+          <Text style={styles.subtitulo}>
+            Infra System
+          </Text>
+
+        </View>
+
+        {/* FORMULÁRIO */}
+        <View style={styles.formulario}>
+
+          {/* E-MAIL */}
+          <Text style={styles.label}>
+            E-mail
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Digite seu e-mail"
+            placeholderTextColor="#94A3B8"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            value={email}
+            onChangeText={setEmail}
+          />
+
+          {/* SENHA */}
+          <Text style={styles.label}>
+            Senha
+          </Text>
+
+          <View style={styles.campoSenha}>
+
+            <TextInput
+              style={styles.inputSenha}
+              placeholder="Digite sua senha"
+              placeholderTextColor="#94A3B8"
+              secureTextEntry={!mostrarSenha}
+              value={senha}
+              onChangeText={setSenha}
+            />
+
+            {/* MOSTRAR OU OCULTAR SENHA */}
+            <TouchableOpacity
+              onPress={() => setMostrarSenha(!mostrarSenha)}
+            >
+              <Text style={styles.olho}>
+                {mostrarSenha ? 'Ocultar' : 'Mostrar'}
+              </Text>
+            </TouchableOpacity>
+
+          </View>
+
+          {/* ESQUECEU A SENHA */}
+          <TouchableOpacity
+            style={styles.esqueceuSenha}
+            onPress={() =>
+              mostrarMensagem(
+                'Aviso',
+                'Recuperação de senha ainda não disponível.'
+              )
+            }
+          >
+            <Text style={styles.link}>
+              Esqueceu a senha?
+            </Text>
+          </TouchableOpacity>
+
+          {/* BOTÃO ENTRAR */}
+          <TouchableOpacity
+            style={styles.botaoEntrar}
+            onPress={fazerLogin}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.textoBotao}>
+              Entrar →
+            </Text>
+          </TouchableOpacity>
+
+          {/* SEPARADOR */}
+          <Text style={styles.separador}>
+            ou
+          </Text>
+
+          {/* LOGIN GOOGLE */}
+          <TouchableOpacity
+            style={styles.botaoGoogle}
+            onPress={() =>
+              mostrarMensagem(
+                'Aviso',
+                'Login com Google ainda não disponível.'
+              )
+            }
+          >
+            <Text style={styles.textoGoogle}>
+              Entrar com Google
+            </Text>
+          </TouchableOpacity>
+
+        </View>
+
+        {/* RODAPÉ */}
+        <View style={styles.rodape}>
+
+          <Text style={styles.textoRodape}>
+            Não tem uma conta?{' '}
+          </Text>
+
+          <TouchableOpacity
+            onPress={() =>
+              mostrarMensagem(
+                'Aviso',
+                'Cadastro ainda não disponível.'
+              )
+            }
+          >
+            <Text style={styles.link}>
+              Cadastre-se
+            </Text>
+          </TouchableOpacity>
+
+        </View>
+
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
+// ESTILIZAÇÃO
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
+    backgroundColor: '#0B1930',
+  },
+
+  conteudo: {
+    flexGrow: 1,
     justifyContent: 'center',
+    paddingHorizontal: 30,
+    paddingVertical: 50,
+  },
+
+  cabecalho: {
+    alignItems: 'center',
+    marginBottom: 50,
+  },
+
+  logo: {
+    fontSize: 65,
+    color: '#2583FF',
+    marginBottom: 20,
+  },
+
+  titulo: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    marginBottom: 12,
+  },
+
+  subtitulo: {
+    fontSize: 16,
+    color: '#A7B5C9',
+  },
+
+  formulario: {
+    width: '100%',
+  },
+
+  label: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginBottom: 10,
+  },
+
+  input: {
+    backgroundColor: '#192C46',
+    borderWidth: 1,
+    borderColor: '#344860',
+    borderRadius: 12,
+    height: 55,
+    paddingHorizontal: 18,
+    color: '#FFFFFF',
+    fontSize: 16,
+    marginBottom: 22,
+  },
+
+  campoSenha: {
     flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#192C46',
+    borderWidth: 1,
+    borderColor: '#344860',
+    borderRadius: 12,
+    marginBottom: 15,
   },
-  safeArea: {
+
+  inputSenha: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    height: 55,
+    paddingHorizontal: 18,
+    color: '#FFFFFF',
+    fontSize: 16,
   },
-  heroSection: {
-    alignItems: 'center',
+
+  olho: {
+    color: '#4194FF',
+    paddingHorizontal: 12,
+    fontSize: 13,
+  },
+
+  esqueceuSenha: {
+    alignItems: 'flex-end',
+    marginBottom: 35,
+  },
+
+  link: {
+    color: '#4194FF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  botaoEntrar: {
+    backgroundColor: '#237BFA',
+    height: 58,
+    borderRadius: 12,
     justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    alignItems: 'center',
   },
-  title: {
+
+  textoBotao: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+
+  separador: {
+    color: '#94A3B8',
     textAlign: 'center',
+    marginVertical: 28,
   },
-  code: {
-    textTransform: 'uppercase',
+
+  botaoGoogle: {
+    height: 55,
+    borderWidth: 1,
+    borderColor: '#A7B5C9',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+
+  textoGoogle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
+
+  rodape: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: 55,
+  },
+
+  textoRodape: {
+    color: '#A7B5C9',
+    fontSize: 14,
+  },
+
+  logoImagem: {
+  width: 120,
+  height: 120,
+  alignSelf: 'center',
+  marginBottom: 20,
+},
+
 });
