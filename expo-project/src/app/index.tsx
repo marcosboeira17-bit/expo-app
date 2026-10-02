@@ -1,4 +1,5 @@
 
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
   View,
@@ -54,16 +55,9 @@ export default function LoginScreen() {
       email.trim().toLowerCase() === usuarioFixo.email &&
       senha === usuarioFixo.senha
     ) {
-      mostrarMensagem(
-        'Sucesso',
-        'Login realizado com sucesso!'
-      );
-
+      router.replace('/home');
     } else {
-      mostrarMensagem(
-        'Erro',
-        'E-mail ou senha incorretos!'
-      );
+      mostrarMensagem('Erro', 'E-mail ou senha incorretos!');
     }
   }
 
@@ -85,6 +79,7 @@ export default function LoginScreen() {
             style={styles.logoImagem}
             resizeMode="contain"
           />
+
           <Text style={styles.titulo}>
             Bem-vindo(a)!
           </Text>
@@ -359,10 +354,12 @@ const styles = StyleSheet.create({
   },
 
   logoImagem: {
-  width: 120,
-  height: 120,
-  alignSelf: 'center',
-  marginBottom: 20,
-},
+    width: 120,
+    height: 120,
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
 
 });
+
+
