@@ -1,365 +1,227 @@
-
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  Image,
-  TextInput,
-  TouchableOpacity,
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
   StyleSheet,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+  Text,
+  View,
+} from "react-native";
 
-// Usuário fixo para testar o login
-const usuarioFixo = {
-  email: 'admin@gmail.com',
-  senha: '123456',
+const API_URL =
+  "https://marcosboeira-001-site1.ltempurl.com/api/ordensservico";
+
+type OrdemServico = {
+  id: number;
+  titulo: string;
+  localServico: string;
+  descricao: string;
+  prioridade: string;
+  status: string;
+  dataAbertura: string;
+  dataConclusao?: string | null;
+  observacoes?: string | null;
 };
 
-// Exibe mensagens no navegador e no celular
-function mostrarMensagem(titulo: string, mensagem: string) {
-  if (Platform.OS === 'web') {
-    window.alert(`${titulo}: ${mensagem}`);
-  } else {
-    Alert.alert(titulo, mensagem);
+export default function HomeScreen() {
+  const [ordens, setOrdens] = useState<OrdemServico[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function carregarOrdens() {
+    try {
+      setErro("");
+
+      const resposta = await fetch(API_URL);
+
+      if (!resposta.ok) {
+        throw new Error(`Erro HTTP: ${resposta.status}`);
+      }
+
+      const dados = await resposta.json();
+
+      setOrdens(dados);
+    } catch (error) {
+      console.error(error);
+      setErro("Não foi possível conectar à API.");
+    } finally {
+      setCarregando(false);
+      setAtualizando(false);
+    }
   }
-}
 
-export default function LoginScreen() {
+  useEffect(() => {
+    carregarOrdens();
+  }, []);
 
-  // Dados digitados pelo usuário
-  const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
+  function atualizar() {
+    setAtualizando(true);
+    carregarOrdens();
+  }
 
-  // Controla a visibilidade da senha
-  const [mostrarSenha, setMostrarSenha] = useState(false);
+  if (carregando) {
+    return (
+      <View style={styles.centralizado}>
+        <ActivityIndicator size="large" />
+        <Text style={styles.textoCarregando}>
+          Carregando Ordens de Serviço...
+        </Text>
+      </View>
+    );
+  }
 
-  // Função responsável pela validação do login
-  function fazerLogin() {
-
-    // Verifica se os campos estão vazios
-    if (email.trim() === '' || senha.trim() === '') {
-      mostrarMensagem(
-        'Atenção',
-        'Preencha o e-mail e a senha.'
-      );
-      return;
-    }
-
-    // Compara os dados com o usuário fixo
-    if (
-      email.trim().toLowerCase() === usuarioFixo.email &&
-      senha === usuarioFixo.senha
-    ) {
-      router.replace('/home');
-    } else {
-      mostrarMensagem('Erro', 'E-mail ou senha incorretos!');
-    }
+  if (erro) {
+    return (
+      <View style={styles.centralizado}>
+        <Text style={styles.erro}>{erro}</Text>
+        <Text style={styles.subtexto}>
+          Verifique sua conexão com a internet e tente novamente.
+        </Text>
+      </View>
+    );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.conteudo}
-        keyboardShouldPersistTaps="handled"
-      >
+    <View style={styles.container}>
+      <View style={styles.cabecalho}>
+        <Text style={styles.titulo}>Infra System</Text>
+        <Text style={styles.subtitulo}>
+          Ordens de Serviço
+        </Text>
+      </View>
 
-        {/* LOGO E TÍTULO */}
-        <View style={styles.cabecalho}>
-
-          <Image
-            source={require('../../assets/images/logo.png')}
-            style={styles.logoImagem}
-            resizeMode="contain"
+      <FlatList
+        data={ordens}
+        keyExtractor={(item) => item.id.toString()}
+        refreshControl={
+          <RefreshControl
+            refreshing={atualizando}
+            onRefresh={atualizar}
           />
-
-          <Text style={styles.titulo}>
-            Bem-vindo(a)!
+        }
+        ListEmptyComponent={
+          <Text style={styles.vazio}>
+            Nenhuma Ordem de Serviço encontrada.
           </Text>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.card}>
+            <Text style={styles.os}>
+              O.S. #{item.id}
+            </Text>
 
-          <Text style={styles.subtitulo}>
-            Infra System
-          </Text>
+            <Text style={styles.tituloOS}>
+              {item.titulo}
+            </Text>
 
-        </View>
+            <Text style={styles.info}>
+              📍 {item.localServico}
+            </Text>
 
-        {/* FORMULÁRIO */}
-        <View style={styles.formulario}>
+            <Text style={styles.info}>
+              Prioridade: {item.prioridade}
+            </Text>
 
-          {/* E-MAIL */}
-          <Text style={styles.label}>
-            E-mail
-          </Text>
+            <Text style={styles.info}>
+              Status: {item.status}
+            </Text>
 
-          <TextInput
-            style={styles.input}
-            placeholder="Digite seu e-mail"
-            placeholderTextColor="#94A3B8"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            value={email}
-            onChangeText={setEmail}
-          />
-
-          {/* SENHA */}
-          <Text style={styles.label}>
-            Senha
-          </Text>
-
-          <View style={styles.campoSenha}>
-
-            <TextInput
-              style={styles.inputSenha}
-              placeholder="Digite sua senha"
-              placeholderTextColor="#94A3B8"
-              secureTextEntry={!mostrarSenha}
-              value={senha}
-              onChangeText={setSenha}
-            />
-
-            {/* MOSTRAR OU OCULTAR SENHA */}
-            <TouchableOpacity
-              onPress={() => setMostrarSenha(!mostrarSenha)}
-            >
-              <Text style={styles.olho}>
-                {mostrarSenha ? 'Ocultar' : 'Mostrar'}
-              </Text>
-            </TouchableOpacity>
-
+            <Text style={styles.descricao}>
+              {item.descricao}
+            </Text>
           </View>
-
-          {/* ESQUECEU A SENHA */}
-          <TouchableOpacity
-            style={styles.esqueceuSenha}
-            onPress={() =>
-              mostrarMensagem(
-                'Aviso',
-                'Recuperação de senha ainda não disponível.'
-              )
-            }
-          >
-            <Text style={styles.link}>
-              Esqueceu a senha?
-            </Text>
-          </TouchableOpacity>
-
-          {/* BOTÃO ENTRAR */}
-          <TouchableOpacity
-            style={styles.botaoEntrar}
-            onPress={fazerLogin}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.textoBotao}>
-              Entrar →
-            </Text>
-          </TouchableOpacity>
-
-          {/* SEPARADOR */}
-          <Text style={styles.separador}>
-            ou
-          </Text>
-
-          {/* LOGIN GOOGLE */}
-          <TouchableOpacity
-            style={styles.botaoGoogle}
-            onPress={() =>
-              mostrarMensagem(
-                'Aviso',
-                'Login com Google ainda não disponível.'
-              )
-            }
-          >
-            <Text style={styles.textoGoogle}>
-              Entrar com Google
-            </Text>
-          </TouchableOpacity>
-
-        </View>
-
-        {/* RODAPÉ */}
-        <View style={styles.rodape}>
-
-          <Text style={styles.textoRodape}>
-            Não tem uma conta?{' '}
-          </Text>
-
-          <TouchableOpacity
-            onPress={() =>
-              mostrarMensagem(
-                'Aviso',
-                'Cadastro ainda não disponível.'
-              )
-            }
-          >
-            <Text style={styles.link}>
-              Cadastre-se
-            </Text>
-          </TouchableOpacity>
-
-        </View>
-
-      </ScrollView>
-    </KeyboardAvoidingView>
+        )}
+      />
+    </View>
   );
 }
 
-// ESTILIZAÇÃO
 const styles = StyleSheet.create({
-
   container: {
     flex: 1,
-    backgroundColor: '#0B1930',
-  },
-
-  conteudo: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-    paddingVertical: 50,
+    backgroundColor: "#f2f4f7",
   },
 
   cabecalho: {
-    alignItems: 'center',
-    marginBottom: 50,
-  },
-
-  logo: {
-    fontSize: 65,
-    color: '#2583FF',
-    marginBottom: 20,
+    paddingTop: 60,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
+    backgroundColor: "#0d47a1",
   },
 
   titulo: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 12,
+    color: "#ffffff",
+    fontSize: 26,
+    fontWeight: "bold",
   },
 
   subtitulo: {
+    color: "#dbeafe",
     fontSize: 16,
-    color: '#A7B5C9',
+    marginTop: 4,
   },
 
-  formulario: {
-    width: '100%',
+  card: {
+    backgroundColor: "#ffffff",
+    marginHorizontal: 15,
+    marginTop: 15,
+    padding: 18,
+    borderRadius: 12,
+    elevation: 3,
   },
 
-  label: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#FFFFFF',
+  os: {
+    fontSize: 14,
+    fontWeight: "bold",
+    color: "#666666",
+  },
+
+  tituloOS: {
+    fontSize: 20,
+    fontWeight: "bold",
+    marginTop: 5,
     marginBottom: 10,
   },
 
-  input: {
-    backgroundColor: '#192C46',
-    borderWidth: 1,
-    borderColor: '#344860',
-    borderRadius: 12,
-    height: 55,
-    paddingHorizontal: 18,
-    color: '#FFFFFF',
-    fontSize: 16,
-    marginBottom: 22,
+  info: {
+    fontSize: 15,
+    marginTop: 5,
   },
 
-  campoSenha: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#192C46',
-    borderWidth: 1,
-    borderColor: '#344860',
-    borderRadius: 12,
-    marginBottom: 15,
+  descricao: {
+    fontSize: 14,
+    color: "#555555",
+    marginTop: 12,
   },
 
-  inputSenha: {
+  centralizado: {
     flex: 1,
-    height: 55,
-    paddingHorizontal: 18,
-    color: '#FFFFFF',
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+
+  textoCarregando: {
+    marginTop: 12,
     fontSize: 16,
   },
 
-  olho: {
-    color: '#4194FF',
-    paddingHorizontal: 12,
-    fontSize: 13,
-  },
-
-  esqueceuSenha: {
-    alignItems: 'flex-end',
-    marginBottom: 35,
-  },
-
-  link: {
-    color: '#4194FF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  botaoEntrar: {
-    backgroundColor: '#237BFA',
-    height: 58,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  textoBotao: {
-    color: '#FFFFFF',
+  erro: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: "bold",
+    textAlign: "center",
   },
 
-  separador: {
-    color: '#94A3B8',
-    textAlign: 'center',
-    marginVertical: 28,
+  subtexto: {
+    marginTop: 10,
+    textAlign: "center",
+    color: "#666666",
   },
 
-  botaoGoogle: {
-    height: 55,
-    borderWidth: 1,
-    borderColor: '#A7B5C9',
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
+  vazio: {
+    textAlign: "center",
+    marginTop: 40,
+    color: "#666666",
   },
-
-  textoGoogle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-
-  rodape: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 55,
-  },
-
-  textoRodape: {
-    color: '#A7B5C9',
-    fontSize: 14,
-  },
-
-  logoImagem: {
-    width: 120,
-    height: 120,
-    alignSelf: 'center',
-    marginBottom: 20,
-  },
-
 });
-
-
