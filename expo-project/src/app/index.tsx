@@ -1,227 +1,185 @@
-import { useEffect, useState } from "react";
+
+import { useState } from 'react';
 import {
-  ActivityIndicator,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
   View,
-} from "react-native";
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
-const API_URL =
-  "https://marcosboeira-001-site1.ltempurl.com/api/ordensservico";
+export default function LoginScreen() {
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
 
-type OrdemServico = {
-  id: number;
-  titulo: string;
-  localServico: string;
-  descricao: string;
-  prioridade: string;
-  status: string;
-  dataAbertura: string;
-  dataConclusao?: string | null;
-  observacoes?: string | null;
-};
-
-export default function HomeScreen() {
-  const [ordens, setOrdens] = useState<OrdemServico[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [atualizando, setAtualizando] = useState(false);
-  const [erro, setErro] = useState("");
-
-  async function carregarOrdens() {
-    try {
-      setErro("");
-
-      const resposta = await fetch(API_URL);
-
-      if (!resposta.ok) {
-        throw new Error(`Erro HTTP: ${resposta.status}`);
-      }
-
-      const dados = await resposta.json();
-
-      setOrdens(dados);
-    } catch (error) {
-      console.error(error);
-      setErro("Não foi possível conectar à API.");
-    } finally {
-      setCarregando(false);
-      setAtualizando(false);
+  async function entrar() {
+    if (!email.trim() || !senha) {
+      Alert.alert('Atenção', 'Informe seu e-mail e senha.');
+      return;
     }
-  }
 
-  useEffect(() => {
-    carregarOrdens();
-  }, []);
-
-  function atualizar() {
-    setAtualizando(true);
-    carregarOrdens();
-  }
-
-  if (carregando) {
-    return (
-      <View style={styles.centralizado}>
-        <ActivityIndicator size="large" />
-        <Text style={styles.textoCarregando}>
-          Carregando Ordens de Serviço...
-        </Text>
-      </View>
-    );
-  }
-
-  if (erro) {
-    return (
-      <View style={styles.centralizado}>
-        <Text style={styles.erro}>{erro}</Text>
-        <Text style={styles.subtexto}>
-          Verifique sua conexão com a internet e tente novamente.
-        </Text>
-      </View>
+    Alert.alert(
+      'Login',
+      'Tela pronta. Agora precisamos integrar a autenticação com a API do Infra System.'
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.cabecalho}>
-        <Text style={styles.titulo}>Infra System</Text>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <View style={styles.conteudo}>
+        <View style={styles.logo}>
+          <Ionicons name="git-network-outline" size={48} color="#fff" />
+        </View>
+
+        <Text style={styles.titulo}>INFRA SYSTEM</Text>
         <Text style={styles.subtitulo}>
-          Ordens de Serviço
+          Gerenciamento de Infraestrutura Óptica
+        </Text>
+
+        <View style={styles.formulario}>
+          <Text style={styles.label}>E-mail</Text>
+          <View style={styles.campo}>
+            <Ionicons name="mail-outline" size={21} color="#64748b" />
+            <TextInput
+              style={styles.input}
+              placeholder="Digite seu e-mail"
+              placeholderTextColor="#94a3b8"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+            />
+          </View>
+
+          <Text style={styles.label}>Senha</Text>
+          <View style={styles.campo}>
+            <Ionicons name="lock-closed-outline" size={21} color="#64748b" />
+            <TextInput
+              style={styles.input}
+              placeholder="Digite sua senha"
+              placeholderTextColor="#94a3b8"
+              value={senha}
+              onChangeText={setSenha}
+              secureTextEntry={!mostrarSenha}
+              autoComplete="current-password"
+            />
+            <TouchableOpacity
+              onPress={() => setMostrarSenha(!mostrarSenha)}
+            >
+              <Ionicons
+                name={mostrarSenha ? 'eye-off-outline' : 'eye-outline'}
+                size={22}
+                color="#64748b"
+              />
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={styles.botao}
+            onPress={entrar}
+            disabled={carregando}
+          >
+            {carregando ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.textoBotao}>ENTRAR</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.rodape}>
+          Infra System • Gestão de Ordens de Serviço
         </Text>
       </View>
-
-      <FlatList
-        data={ordens}
-        keyExtractor={(item) => item.id.toString()}
-        refreshControl={
-          <RefreshControl
-            refreshing={atualizando}
-            onRefresh={atualizar}
-          />
-        }
-        ListEmptyComponent={
-          <Text style={styles.vazio}>
-            Nenhuma Ordem de Serviço encontrada.
-          </Text>
-        }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Text style={styles.os}>
-              O.S. #{item.id}
-            </Text>
-
-            <Text style={styles.tituloOS}>
-              {item.titulo}
-            </Text>
-
-            <Text style={styles.info}>
-              📍 {item.localServico}
-            </Text>
-
-            <Text style={styles.info}>
-              Prioridade: {item.prioridade}
-            </Text>
-
-            <Text style={styles.info}>
-              Status: {item.status}
-            </Text>
-
-            <Text style={styles.descricao}>
-              {item.descricao}
-            </Text>
-          </View>
-        )}
-      />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f2f4f7",
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
   },
-
-  cabecalho: {
-    paddingTop: 60,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    backgroundColor: "#0d47a1",
+  conteudo: {
+    paddingHorizontal: 28,
+    alignItems: 'center',
   },
-
+  logo: {
+    width: 90,
+    height: 90,
+    borderRadius: 25,
+    backgroundColor: '#0d47a1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
   titulo: {
-    color: "#ffffff",
-    fontSize: 26,
-    fontWeight: "bold",
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#0d47a1',
   },
-
   subtitulo: {
-    color: "#dbeafe",
-    fontSize: 16,
-    marginTop: 4,
+    fontSize: 14,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 35,
   },
-
-  card: {
-    backgroundColor: "#ffffff",
-    marginHorizontal: 15,
-    marginTop: 15,
-    padding: 18,
+  formulario: {
+    width: '100%',
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 8,
+  },
+  campo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
     borderRadius: 12,
-    elevation: 3,
+    paddingHorizontal: 14,
+    marginBottom: 20,
+    height: 56,
+    gap: 10,
   },
-
-  os: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#666666",
-  },
-
-  tituloOS: {
-    fontSize: 20,
-    fontWeight: "bold",
-    marginTop: 5,
-    marginBottom: 10,
-  },
-
-  info: {
-    fontSize: 15,
-    marginTop: 5,
-  },
-
-  descricao: {
-    fontSize: 14,
-    color: "#555555",
-    marginTop: 12,
-  },
-
-  centralizado: {
+  input: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-
-  textoCarregando: {
-    marginTop: 12,
     fontSize: 16,
+    color: '#0f172a',
   },
-
-  erro: {
-    fontSize: 18,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-
-  subtexto: {
+  botao: {
+    backgroundColor: '#0d47a1',
+    height: 56,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 10,
-    textAlign: "center",
-    color: "#666666",
   },
-
-  vazio: {
-    textAlign: "center",
-    marginTop: 40,
-    color: "#666666",
+  textoBotao: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  rodape: {
+    marginTop: 45,
+    fontSize: 12,
+    color: '#94a3b8',
+    textAlign: 'center',
   },
 });
