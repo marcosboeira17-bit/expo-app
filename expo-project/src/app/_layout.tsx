@@ -1,14 +1,12 @@
+
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <>
       <AnimatedSplashOverlay />
@@ -16,11 +14,9 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
+          animation: 'slide_from_right',
         }}
-      >
-        <Stack.Screen name="index" />
-        <Stack.Screen name="home" />
-      </Stack>
+      />
     </>
   );
 }
