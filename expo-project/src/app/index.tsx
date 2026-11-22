@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   View,
@@ -21,8 +21,16 @@ import { useRouter } from 'expo-router';
 
 import { salvarToken } from '../services/auth';
 
+// ==========================================
+// CONFIGURAÇÃO DA API
+// ==========================================
+
 const API_URL =
   'https://marcosboeira-001-site1.ltempurl.com';
+
+// ==========================================
+// MODELO DE RESPOSTA DO LOGIN
+// ==========================================
 
 type LoginResponse = {
   token: string;
@@ -36,29 +44,63 @@ type LoginResponse = {
   };
 };
 
+// ==========================================
+// ALERTAS COMPATÍVEIS COM WEB E ANDROID
+// ==========================================
+
+function mostrarAlerta(
+  titulo: string,
+  mensagem: string
+) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') {
+      window.alert(`${titulo}\n\n${mensagem}`);
+    }
+  } else {
+    Alert.alert(titulo, mensagem);
+  }
+}
+
+// ==========================================
+// TELA DE LOGIN
+// ==========================================
+
 export default function LoginScreen() {
   const router = useRouter();
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [carregando, setCarregando] = useState(false);
+  const [mostrarSenha, setMostrarSenha] =
+    useState(false);
+  const [carregando, setCarregando] =
+    useState(false);
+
+  // Impede múltiplas requisições simultâneas
+  const loginEmAndamento = useRef(false);
+
+  // ==========================================
+  // FUNÇÃO DE LOGIN
+  // ==========================================
 
   async function entrar() {
+    if (loginEmAndamento.current) {
+      return;
+    }
+
     if (!email.trim() || !senha.trim()) {
-      Alert.alert(
+      mostrarAlerta(
         'Atenção',
         'Informe seu e-mail e senha.'
       );
       return;
     }
 
-    if (carregando) return;
-
+    loginEmAndamento.current = true;
     setCarregando(true);
 
     try {
-      // 1. REALIZAR LOGIN NA API
+      // 1. ENVIAR CREDENCIAIS PARA A API
+
       const resposta = await fetch(
         `${API_URL}/api/auth/login`,
         {
@@ -74,9 +116,10 @@ export default function LoginScreen() {
         }
       );
 
-      // 2. VALIDAR RESPOSTA
+      // 2. VALIDAR RESPOSTA HTTP
+
       if (resposta.status === 401) {
-        Alert.alert(
+        mostrarAlerta(
           'Acesso negado',
           'E-mail ou senha incorretos.'
         );
@@ -84,9 +127,17 @@ export default function LoginScreen() {
       }
 
       if (resposta.status === 429) {
-        Alert.alert(
+        mostrarAlerta(
           'Muitas tentativas',
           'Aguarde alguns minutos antes de tentar novamente.'
+        );
+        return;
+      }
+
+      if (resposta.status === 403) {
+        mostrarAlerta(
+          'Acesso negado',
+          'Seu usuário não possui permissão.'
         );
         return;
       }
@@ -98,64 +149,94 @@ export default function LoginScreen() {
       }
 
       // 3. RECEBER DADOS DO LOGIN
+
       const dados: LoginResponse =
         await resposta.json();
 
-      if (!dados.token || !dados.usuario) {
+      if (
+        !dados.token ||
+        !dados.usuario ||
+        typeof dados.token !== 'string'
+      ) {
         throw new Error(
           'Resposta de autenticação inválida.'
         );
       }
 
-      // 4. SALVAR TOKEN JWT COM SEGURANÇA
+      // 4. SALVAR TOKEN JWT
+
       await salvarToken(dados.token);
 
       // 5. CONFIRMAR LOGIN
-      console.log('Login realizado com sucesso!');
-      console.log('Usuário:', dados.usuario.nome);
-      console.log('Função:', dados.usuario.funcao);
+
+      console.log(
+        'Login realizado com sucesso!'
+      );
+
+      console.log(
+        'Usuário:',
+        dados.usuario.nome
+      );
+
+      console.log(
+        'Função:',
+        dados.usuario.funcao
+      );
+
       console.log(
         'Administrador:',
         dados.usuario.administrador
       );
 
-      // Limpa a senha após autenticar
+      // Limpar senha da tela
       setSenha('');
 
       // 6. REDIRECIONAR PARA HOME
-      Alert.alert(
-        'Login realizado!',
-        `Bem-vindo, ${dados.usuario.nome}!\n\n` +
-          `Função: ${dados.usuario.funcao}` +
-          (dados.usuario.administrador
-            ? '\nAdministrador: Sim'
-            : ''),
-        [
-          {
-            text: 'Continuar',
-            onPress: () => {
-              router.replace('/home');
-            },
-          },
-        ]
-      );
 
+      if (Platform.OS === 'web') {
+        // Expo Web: navegação automática
+        router.replace('/home');
+      } else {
+        // Android e iOS: mensagem de boas-vindas
+        Alert.alert(
+          'Login realizado!',
+          `Bem-vindo, ${dados.usuario.nome}!\n\n` +
+            `Função: ${dados.usuario.funcao}` +
+            (dados.usuario.administrador
+              ? '\nAdministrador: Sim'
+              : ''),
+          [
+            {
+              text: 'Continuar',
+              onPress: () => {
+                router.replace('/home');
+              },
+            },
+          ]
+        );
+      }
     } catch (erro) {
       console.error(
         'Erro ao realizar login:',
         erro
       );
 
-      Alert.alert(
+      mostrarAlerta(
         'Erro ao entrar',
-        'Não foi possível concluir o login. ' +
-          'Verifique sua conexão ou tente novamente.'
+        erro instanceof Error
+          ? erro.message
+          : 'Não foi possível concluir o login. ' +
+              'Verifique sua conexão.'
       );
-
     } finally {
+      loginEmAndamento.current = false;
       setCarregando(false);
     }
   }
+
+  // ==========================================
+  // INTERFACE DO LOGIN
+  // ==========================================
 
   return (
     <KeyboardAvoidingView
@@ -178,9 +259,12 @@ export default function LoginScreen() {
         <View style={styles.conteudo}>
 
           {/* LOGOTIPO INFRA SYSTEM */}
+
           <View style={styles.logoContainer}>
             <Image
-              source={require('../../assets/images/logo.png')}
+              source={require(
+                '../../assets/images/logo.png'
+              )}
               style={styles.logoImagem}
               resizeMode="contain"
             />
@@ -195,7 +279,10 @@ export default function LoginScreen() {
           </Text>
 
           {/* FORMULÁRIO DE LOGIN */}
+
           <View style={styles.formulario}>
+
+            {/* CAMPO E-MAIL */}
 
             <Text style={styles.label}>
               E-mail
@@ -221,6 +308,8 @@ export default function LoginScreen() {
                 editable={!carregando}
               />
             </View>
+
+            {/* CAMPO SENHA */}
 
             <Text style={styles.label}>
               Senha
@@ -248,6 +337,7 @@ export default function LoginScreen() {
                 onPress={() =>
                   setMostrarSenha(!mostrarSenha)
                 }
+                disabled={carregando}
                 accessibilityLabel={
                   mostrarSenha
                     ? 'Ocultar senha'
@@ -267,6 +357,7 @@ export default function LoginScreen() {
             </View>
 
             {/* BOTÃO ENTRAR */}
+
             <TouchableOpacity
               style={[
                 styles.botao,
@@ -300,6 +391,7 @@ export default function LoginScreen() {
           </View>
 
           {/* RODAPÉ */}
+
           <Text style={styles.rodape}>
             Infra System • Gestão de Ordens de Serviço
           </Text>
@@ -309,6 +401,10 @@ export default function LoginScreen() {
     </KeyboardAvoidingView>
   );
 }
+
+// ==========================================
+// ESTILIZAÇÃO
+// ==========================================
 
 const styles = StyleSheet.create({
   container: {

@@ -1,6 +1,6 @@
 
 import React, { useCallback, useState } from 'react';
-
+import GaleriaFotos from '../components/GaleriaFotos';
 import {
   View,
   Text,
@@ -296,6 +296,9 @@ export default function OrdemDetalhesScreen() {
             <Text style={styles.secao}>
               Responsáveis
             </Text>
+
+            {/* EVIDÊNCIAS FOTOGRÁFICAS */}
+<GaleriaFotos ordemServicoId={ordem.id} />
 
             <Campo
               titulo="Técnico responsável (ID)"

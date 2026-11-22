@@ -261,3 +261,74 @@ export async function criarOrdemServico(
 
   return resultado;
 }
+
+
+import type { ImagePickerAsset } from 'expo-image-picker';
+import { Platform } from 'react-native';
+
+export async function enviarFotoOrdem(
+  ordemId: number,
+  foto: ImagePickerAsset
+): Promise<void> {
+  const token = await obterToken();
+
+  if (!token) {
+    throw new Error('Sessão expirada. Faça login novamente.');
+  }
+
+  const formData = new FormData();
+
+  const nome = foto.fileName ??
+    `foto-${Date.now()}.jpg`;
+
+  const tipo = foto.mimeType ?? 'image/jpeg';
+
+  if (Platform.OS === 'web') {
+    // No navegador, convertemos a imagem em Blob.
+    const respostaArquivo = await fetch(foto.uri);
+    if (!respostaArquivo.ok) {
+      throw new Error('Não foi possível ler a imagem.');
+    }
+
+    const blob = await respostaArquivo.blob();
+
+    formData.append('arquivo', blob, nome);
+  } else {
+    // No Android/iOS, o React Native utiliza URI.
+    formData.append('arquivo', {
+      uri: foto.uri,
+      name: nome,
+      type: tipo,
+    } as any);
+  }
+
+  const resposta = await fetch(
+    `${API_URL}/api/ordensservico/${ordemId}/fotos`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+      body: formData,
+    }
+  );
+
+  if (resposta.status === 401) {
+    throw new Error('Sessão expirada.');
+  }
+
+  if (resposta.status === 403) {
+    throw new Error('Sem permissão para enviar fotografias.');
+  }
+
+  if (!resposta.ok) {
+    const erro = await resposta.json().catch(() => null);
+    throw new Error(
+      erro?.mensagem ??
+      erro?.title ??
+      `Erro ao enviar fotografia: HTTP ${resposta.status}`
+    );
+  }
+}
+

@@ -1,12 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet,
+  View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image,
   Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { buscarTecnicos, criarOrdemServico } from '../services/ordensServico';
+import { buscarTecnicos, criarOrdemServico, enviarFotoOrdem } from '../services/ordensServico';
 
 type Opcao = { label: string; value: string };
 const AZUL = '#0d47a1';
@@ -131,6 +132,41 @@ export default function NovaOrdemScreen() {
   const [carregandoTecnicos, setCarregandoTecnicos] = useState(true);
   const [erroTecnicos, setErroTecnicos] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [fotos, setFotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [etapa, setEtapa] = useState('');
+  const [ordemCriadaId, setOrdemCriadaId] = useState<number | null>(null);
+
+  async function selecionarFotos() {
+    if (salvando) return;
+    try {
+      const resultado = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 0.8,
+        selectionLimit: Math.max(1, 5 - fotos.length),
+      });
+      if (!resultado.canceled) {
+        setFotos(atuais => [...atuais, ...resultado.assets].slice(0, 5));
+      }
+    } catch (erro) {
+      Alert.alert('Erro ao selecionar', erro instanceof Error ? erro.message : 'Não foi possível selecionar imagens.');
+    }
+  }
+
+  async function tirarFoto() {
+    if (salvando || fotos.length >= 5) return;
+    try {
+      const permissao = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permissao.granted) {
+        Alert.alert('Permissão necessária', 'Autorize o acesso à câmera.');
+        return;
+      }
+      const resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
+      if (!resultado.canceled) setFotos(atuais => [...atuais, ...resultado.assets].slice(0, 5));
+    } catch (erro) {
+      Alert.alert('Câmera indisponível', erro instanceof Error ? erro.message : 'Não foi possível abrir a câmera.');
+    }
+  }
 
   const carregarTecnicos = useCallback(async () => {
     setCarregandoTecnicos(true);
@@ -167,7 +203,8 @@ export default function NovaOrdemScreen() {
     }
     setSalvando(true);
     try {
-      const resultado = await criarOrdemServico({
+      setEtapa(ordemCriadaId ? 'Enviando fotografias...' : 'Criando ordem de serviço...');
+      const resultado = ordemCriadaId ? { id: ordemCriadaId } : await criarOrdemServico({
         titulo: titulo.trim(),
         localServico: localServico.trim(),
         descricao: descricao.trim(),
@@ -180,13 +217,30 @@ export default function NovaOrdemScreen() {
         turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
         tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
       });
-      Alert.alert('Ordem cadastrada!', `A O.S. #${resultado.id} foi criada com sucesso.`, [
-        { text: 'Ver ordens', onPress: () => router.replace('/ordens') },
-      ]);
+      setOrdemCriadaId(resultado.id);
+      const falhas: string[] = [];
+      for (let i = 0; i < fotos.length; i++) {
+        setEtapa(`Enviando foto ${i + 1} de ${fotos.length}...`);
+        try {
+          await enviarFotoOrdem(resultado.id, fotos[i]);
+        } catch (e) {
+          falhas.push(`Foto ${i + 1}: ${e instanceof Error ? e.message : 'Falha no envio'}`);
+        }
+      }
+      if (falhas.length) {
+        Alert.alert('O.S. salva; algumas fotos falharam', `A O.S. #${resultado.id} foi cadastrada.\n${falhas.join('\n')}\n\nPara evitar duplicações, confira as fotos nos detalhes antes de tentar novamente.`, [
+          { text: 'Ver ordens', onPress: () => router.replace('/ordens') },
+        ]);
+      } else {
+        Alert.alert('Cadastro concluído!', `A O.S. #${resultado.id} e ${fotos.length} foto(s) foram salvas.`, [
+          { text: 'Ver ordens', onPress: () => router.replace('/ordens') },
+        ]);
+      }
     } catch (erro) {
       Alert.alert('Erro ao cadastrar', erro instanceof Error ? erro.message : 'Não foi possível salvar a O.S.');
     } finally {
       setSalvando(false);
+      setEtapa('');
     }
   }
 
@@ -247,11 +301,38 @@ export default function NovaOrdemScreen() {
         <Secao titulo="Fotografias da solicitação" icone="images-outline">
           <View style={styles.fotos}>
             <Ionicons name="camera-outline" size={30} color={AZUL} />
-            <Text style={styles.fotosTitulo}>Fotografias</Text>
-            <Text style={styles.fotosDescricao}>O envio de fotos ainda não está disponível no aplicativo.</Text>
-            <Text style={styles.fotosAviso}>Esta O.S. será cadastrada sem fotografias.</Text>
+            <Text style={styles.fotosTitulo}>Fotografias ({fotos.length}/5)</Text>
+            <Text style={styles.fotosDescricao}>Selecione até 5 imagens para anexar à O.S.</Text>
+            <View style={styles.botoesFotos}>
+              <TouchableOpacity style={styles.botaoFoto} onPress={selecionarFotos} disabled={salvando || fotos.length >= 5}>
+                <Ionicons name="images-outline" size={18} color="#fff" />
+                <Text style={styles.botaoFotoTexto}>Galeria</Text>
+              </TouchableOpacity>
+              {Platform.OS !== 'web' && (
+                <TouchableOpacity style={styles.botaoFoto} onPress={tirarFoto} disabled={salvando || fotos.length >= 5}>
+                  <Ionicons name="camera-outline" size={18} color="#fff" />
+                  <Text style={styles.botaoFotoTexto}>Câmera</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={styles.gradeFotos}>
+              {fotos.map((foto, indice) => (
+                <View key={`${foto.uri}-${indice}`} style={styles.fotoItem}>
+                  <Image source={{ uri: foto.uri }} style={styles.miniatura} />
+                  <TouchableOpacity
+                    style={styles.removerFoto}
+                    disabled={salvando}
+                    onPress={() => setFotos(atuais => atuais.filter((_, i) => i !== indice))}
+                  >
+                    <Ionicons name="close" size={18} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.fotosAviso}>As fotos serão enviadas ao SQL Server após a criação da O.S.</Text>
           </View>
         </Secao>
+        {!!etapa && <Text style={styles.etapa}>{etapa}</Text>}
 
         <TouchableOpacity style={[styles.botaoSalvar, salvando && styles.botaoDesabilitado]} onPress={salvar} disabled={salvando}>
           {salvando ? <ActivityIndicator color="#fff" /> : (
@@ -297,6 +378,14 @@ const styles = StyleSheet.create({
   tentar: { color: AZUL, fontWeight: 'bold', marginTop: 8 },
   fotos: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', borderRadius: 10, backgroundColor: '#eff6ff', padding: 20, alignItems: 'center', gap: 8 },
   fotosTitulo: { color: AZUL, fontSize: 15, fontWeight: 'bold' },
+  botoesFotos: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' },
+  botaoFoto: { flexDirection: 'row', gap: 7, alignItems: 'center', backgroundColor: AZUL, padding: 11, borderRadius: 8 },
+  botaoFotoTexto: { color: '#fff', fontWeight: '600' },
+  gradeFotos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
+  fotoItem: { width: 88, height: 88, position: 'relative' },
+  miniatura: { width: 88, height: 88, borderRadius: 8 },
+  removerFoto: { position: 'absolute', right: 0, top: 0, backgroundColor: '#dc2626', borderRadius: 12, padding: 3 },
+  etapa: { textAlign: 'center', color: AZUL, fontWeight: '600' },
   fotosDescricao: { color: '#64748b', fontSize: 12, textAlign: 'center' },
   fotosAviso: { color: '#64748b', fontSize: 11, textAlign: 'center' },
   botaoSalvar: { backgroundColor: '#0d6efd', padding: 16, borderRadius: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 9 },
