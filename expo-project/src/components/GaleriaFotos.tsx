@@ -12,15 +12,17 @@ import {
   ActivityIndicator,
   Modal,
   StyleSheet,
+  Platform,
+  type ImageSourcePropType,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
-
 import { useFocusEffect } from 'expo-router';
 
 import {
   listarFotos,
   obterFonteFoto,
+  liberarFonteFoto,
   type FotoOrdemServico,
 } from '../services/fotos';
 
@@ -28,7 +30,7 @@ const AZUL = '#0d47a1';
 
 type FotoComFonte = {
   foto: FotoOrdemServico;
-  fonte: Awaited<ReturnType<typeof obterFonteFoto>>;
+  fonte: ImageSourcePropType;
 };
 
 export default function GaleriaFotos({
@@ -48,13 +50,23 @@ export default function GaleriaFotos({
   const [selecionada, setSelecionada] =
     useState<FotoComFonte | null>(null);
 
+  const [tentativa, setTentativa] =
+    useState(0);
+
+  // ==========================================
+  // CARREGAR FOTOGRAFIAS
+  // ==========================================
+
   useFocusEffect(
     useCallback(() => {
       let ativo = true;
+      let fontesCarregadas: FotoComFonte[] = [];
 
       async function carregar() {
         setCarregando(true);
         setErro(null);
+        setSelecionada(null);
+        setFotos([]);
 
         try {
           const registros =
@@ -67,8 +79,15 @@ export default function GaleriaFotos({
             }))
           );
 
+          fontesCarregadas = imagens;
+
           if (ativo) {
             setFotos(imagens);
+          } else {
+            imagens.forEach(item =>
+              liberarFonteFoto(item.fonte)
+            );
+            fontesCarregadas = [];
           }
         } catch (e) {
           if (ativo) {
@@ -89,9 +108,22 @@ export default function GaleriaFotos({
 
       return () => {
         ativo = false;
+
+        fontesCarregadas.forEach(item =>
+          liberarFonteFoto(item.fonte)
+        );
+
+        fontesCarregadas = [];
+
+        setSelecionada(null);
+        setFotos([]);
       };
-    }, [ordemServicoId])
+    }, [ordemServicoId, tentativa])
   );
+
+  // ==========================================
+  // INTERFACE
+  // ==========================================
 
   return (
     <View style={styles.card}>
@@ -108,21 +140,59 @@ export default function GaleriaFotos({
       </View>
 
       {carregando ? (
-        <ActivityIndicator color={AZUL} />
+        <View style={styles.centro}>
+          <ActivityIndicator color={AZUL} />
+
+          <Text style={styles.info}>
+            Carregando fotografias...
+          </Text>
+        </View>
       ) : erro ? (
-        <Text style={styles.erro}>{erro}</Text>
+        <View style={styles.centro}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={30}
+            color="#dc2626"
+          />
+
+          <Text style={styles.erro}>
+            {erro}
+          </Text>
+
+          <TouchableOpacity
+            style={styles.botaoTentar}
+            onPress={() =>
+              setTentativa(valor => valor + 1)
+            }
+          >
+            <Text style={styles.botaoTentarTexto}>
+              Tentar novamente
+            </Text>
+          </TouchableOpacity>
+        </View>
       ) : fotos.length === 0 ? (
-        <Text style={styles.vazio}>
-          Nenhuma fotografia cadastrada.
-        </Text>
+        <View style={styles.centro}>
+          <Ionicons
+            name="images-outline"
+            size={35}
+            color="#94a3b8"
+          />
+
+          <Text style={styles.vazio}>
+            Nenhuma fotografia cadastrada.
+          </Text>
+        </View>
       ) : (
         <>
           <Text style={styles.contador}>
-            {fotos.length} fotografia(s)
+            {fotos.length}{' '}
+            {fotos.length === 1
+              ? 'fotografia cadastrada'
+              : 'fotografias cadastradas'}
           </Text>
 
           <View style={styles.grade}>
-            {fotos.map((item) => (
+            {fotos.map(item => (
               <TouchableOpacity
                 key={item.foto.id}
                 onPress={() =>
@@ -140,6 +210,8 @@ export default function GaleriaFotos({
           </View>
         </>
       )}
+
+      {/* VISUALIZAÇÃO AMPLIADA */}
 
       <Modal
         visible={selecionada !== null}
@@ -189,6 +261,10 @@ export default function GaleriaFotos({
   );
 }
 
+// ==========================================
+// ESTILOS
+// ==========================================
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#fff',
@@ -212,9 +288,22 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
 
+  centro: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+  },
+
+  info: {
+    color: '#64748b',
+    marginTop: 10,
+    fontSize: 13,
+  },
+
   contador: {
     color: '#64748b',
     marginBottom: 12,
+    fontSize: 13,
   },
 
   grade: {
@@ -232,10 +321,27 @@ const styles = StyleSheet.create({
 
   vazio: {
     color: '#64748b',
+    marginTop: 10,
+    textAlign: 'center',
   },
 
   erro: {
     color: '#dc2626',
+    textAlign: 'center',
+    marginTop: 10,
+  },
+
+  botaoTentar: {
+    backgroundColor: AZUL,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginTop: 15,
+  },
+
+  botaoTentarTexto: {
+    color: '#fff',
+    fontWeight: 'bold',
   },
 
   modal: {

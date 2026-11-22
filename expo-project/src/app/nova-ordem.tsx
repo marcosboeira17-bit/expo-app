@@ -1,14 +1,14 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image,
-  Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
+  ActivityIndicator, KeyboardAvoidingView, Platform, Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarTecnicos, criarOrdemServico, enviarFotoOrdem } from '../services/ordensServico';
-
+import CampoData from '../components/CampoData';
 type Opcao = { label: string; value: string };
 const AZUL = '#0d47a1';
 
@@ -135,6 +135,17 @@ export default function NovaOrdemScreen() {
   const [fotos, setFotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [etapa, setEtapa] = useState('');
   const [ordemCriadaId, setOrdemCriadaId] = useState<number | null>(null);
+  const [fotosPendentes, setFotosPendentes] = useState<number[] | null>(null);
+  const [mensagem, setMensagem] = useState<{
+    titulo: string;
+    texto: string;
+    tipo: 'sucesso' | 'aviso' | 'erro';
+    irParaOrdens?: boolean;
+  } | null>(null);
+
+  function avisar(titulo: string, texto: string) {
+    setMensagem({ titulo, texto, tipo: 'erro' });
+  }
 
   async function selecionarFotos() {
     if (salvando) return;
@@ -149,7 +160,7 @@ export default function NovaOrdemScreen() {
         setFotos(atuais => [...atuais, ...resultado.assets].slice(0, 5));
       }
     } catch (erro) {
-      Alert.alert('Erro ao selecionar', erro instanceof Error ? erro.message : 'Não foi possível selecionar imagens.');
+      avisar('Erro ao selecionar', erro instanceof Error ? erro.message : 'Não foi possível selecionar imagens.');
     }
   }
 
@@ -158,13 +169,13 @@ export default function NovaOrdemScreen() {
     try {
       const permissao = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissao.granted) {
-        Alert.alert('Permissão necessária', 'Autorize o acesso à câmera.');
+        avisar('Permissão necessária', 'Autorize o acesso à câmera.');
         return;
       }
       const resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
       if (!resultado.canceled) setFotos(atuais => [...atuais, ...resultado.assets].slice(0, 5));
     } catch (erro) {
-      Alert.alert('Câmera indisponível', erro instanceof Error ? erro.message : 'Não foi possível abrir a câmera.');
+      avisar('Câmera indisponível', erro instanceof Error ? erro.message : 'Não foi possível abrir a câmera.');
     }
   }
 
@@ -188,56 +199,88 @@ export default function NovaOrdemScreen() {
 
   async function salvar() {
     if (salvando) return;
-    if (!titulo.trim() || !localServico.trim() || !descricao.trim() || tipoServico === '') {
-      Alert.alert('Campos obrigatórios', 'Preencha título, tipo de serviço, local e descrição.');
+    if (ordemCriadaId !== null && fotosPendentes?.length === 0) {
+      setMensagem({
+        titulo: 'Ordem de Serviço cadastrada!',
+        texto: `A O.S. #${ordemCriadaId} já foi salva com sucesso.`,
+        tipo: 'sucesso',
+        irParaOrdens: true,
+      });
       return;
     }
-    if (titulo.trim().length > 100 || rede.trim().length > 100 || caixa.trim().length > 50) {
-      Alert.alert('Limite de caracteres', 'Título e rede permitem até 100 caracteres; caixa permite até 50.');
-      return;
+
+    // Após criar a O.S., não repetir a criação nem exigir novamente os campos.
+    if (ordemCriadaId === null) {
+      if (!titulo.trim() || !localServico.trim() || !descricao.trim() || tipoServico === '') {
+        avisar('Campos obrigatórios', 'Preencha título, tipo de serviço, local e descrição.');
+        return;
+      }
+      if (titulo.trim().length > 100 || rede.trim().length > 100 || caixa.trim().length > 50) {
+        avisar('Limite de caracteres', 'Título e rede permitem até 100 caracteres; caixa permite até 50.');
+        return;
+      }
+      if (dataEntrega.trim() && !validarData(dataEntrega.trim())) {
+        avisar('Data inválida', 'Informe a data no formato AAAA-MM-DD.');
+        return;
+      }
     }
-    const data = dataEntrega.trim();
-    if (data && !validarData(data)) {
-      Alert.alert('Data inválida', 'Informe a data no formato AAAA-MM-DD, por exemplo 2026-11-20.');
-      return;
-    }
+
     setSalvando(true);
     try {
-      setEtapa(ordemCriadaId ? 'Enviando fotografias...' : 'Criando ordem de serviço...');
-      const resultado = ordemCriadaId ? { id: ordemCriadaId } : await criarOrdemServico({
-        titulo: titulo.trim(),
-        localServico: localServico.trim(),
-        descricao: descricao.trim(),
-        prioridade: Number(prioridade),
-        tipoServico: Number(tipoServico),
-        observacoes: observacoes.trim(),
-        rede: rede.trim() || null,
-        caixa: caixa.trim() || null,
-        dataEntrega: data || null,
-        turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
-        tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
-      });
+      setEtapa(ordemCriadaId === null ? 'Criando ordem de serviço...' : 'Retomando envio das fotos...');
+      const resultado = ordemCriadaId !== null
+        ? { id: ordemCriadaId }
+        : await criarOrdemServico({
+            titulo: titulo.trim(),
+            localServico: localServico.trim(),
+            descricao: descricao.trim(),
+            prioridade: Number(prioridade),
+            tipoServico: Number(tipoServico),
+            observacoes: observacoes.trim(),
+            rede: rede.trim() || null,
+            caixa: caixa.trim() || null,
+            dataEntrega: dataEntrega.trim() || null,
+            turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
+            tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
+          });
+
       setOrdemCriadaId(resultado.id);
+      const pendentes = fotosPendentes ?? fotos.map((_, indice) => indice);
       const falhas: string[] = [];
-      for (let i = 0; i < fotos.length; i++) {
-        setEtapa(`Enviando foto ${i + 1} de ${fotos.length}...`);
+      const restantes: number[] = [];
+
+      for (let posicao = 0; posicao < pendentes.length; posicao++) {
+        const indice = pendentes[posicao];
+        setEtapa(`Enviando fotografia ${posicao + 1} de ${pendentes.length}...`);
         try {
-          await enviarFotoOrdem(resultado.id, fotos[i]);
+          await enviarFotoOrdem(resultado.id, fotos[indice]);
         } catch (e) {
-          falhas.push(`Foto ${i + 1}: ${e instanceof Error ? e.message : 'Falha no envio'}`);
+          restantes.push(indice);
+          falhas.push(`Foto ${indice + 1}: ${e instanceof Error ? e.message : 'Falha no envio'}`);
         }
       }
-      if (falhas.length) {
-        Alert.alert('O.S. salva; algumas fotos falharam', `A O.S. #${resultado.id} foi cadastrada.\n${falhas.join('\n')}\n\nPara evitar duplicações, confira as fotos nos detalhes antes de tentar novamente.`, [
-          { text: 'Ver ordens', onPress: () => router.replace('/ordens') },
-        ]);
+
+      setFotosPendentes(restantes);
+      if (restantes.length > 0) {
+        setMensagem({
+          titulo: 'O.S. cadastrada com ressalvas',
+          texto: `A O.S. #${resultado.id} foi criada, mas ${restantes.length} fotografia(s) apresentaram falha.\n\n${falhas.join('\n')}\n\nConfira as imagens nos detalhes antes de reenviar, para evitar duplicações.`,
+          tipo: 'aviso',
+          irParaOrdens: true,
+        });
       } else {
-        Alert.alert('Cadastro concluído!', `A O.S. #${resultado.id} e ${fotos.length} foto(s) foram salvas.`, [
-          { text: 'Ver ordens', onPress: () => router.replace('/ordens') },
-        ]);
+        setMensagem({
+          titulo: 'Ordem de Serviço cadastrada!',
+          texto: `A O.S. #${resultado.id} foi salva com sucesso.\n${fotos.length} fotografia(s) enviada(s).`,
+          tipo: 'sucesso',
+          irParaOrdens: true,
+        });
       }
     } catch (erro) {
-      Alert.alert('Erro ao cadastrar', erro instanceof Error ? erro.message : 'Não foi possível salvar a O.S.');
+      avisar(
+        ordemCriadaId !== null ? 'Erro ao enviar fotografias' : 'Erro ao cadastrar',
+        erro instanceof Error ? erro.message : 'Não foi possível concluir a operação. Se a conexão caiu, confira a listagem antes de tentar novamente.'
+      );
     } finally {
       setSalvando(false);
       setEtapa('');
@@ -269,7 +312,7 @@ export default function NovaOrdemScreen() {
         <Secao titulo="Rede e prazo" icone="git-network-outline">
           <Campo label="Rede" value={rede} onChangeText={setRede} maxLength={100} />
           <Campo label="Caixa" value={caixa} onChangeText={setCaixa} maxLength={50} />
-          <Campo label="Data de entrega" value={dataEntrega} onChangeText={setDataEntrega} placeholder="AAAA-MM-DD" maxLength={10} />
+          <CampoData valor={dataEntrega} onChange={setDataEntrega} />
           <Seletor label="Turno de entrega" valor={turnoEntrega} opcoes={TURNOS} onSelecionar={setTurnoEntrega} placeholder="Selecione o turno" />
         </Secao>
 
@@ -304,12 +347,12 @@ export default function NovaOrdemScreen() {
             <Text style={styles.fotosTitulo}>Fotografias ({fotos.length}/5)</Text>
             <Text style={styles.fotosDescricao}>Selecione até 5 imagens para anexar à O.S.</Text>
             <View style={styles.botoesFotos}>
-              <TouchableOpacity style={styles.botaoFoto} onPress={selecionarFotos} disabled={salvando || fotos.length >= 5}>
+              <TouchableOpacity style={styles.botaoFoto} onPress={selecionarFotos} disabled={salvando || ordemCriadaId !== null || fotos.length >= 5}>
                 <Ionicons name="images-outline" size={18} color="#fff" />
                 <Text style={styles.botaoFotoTexto}>Galeria</Text>
               </TouchableOpacity>
               {Platform.OS !== 'web' && (
-                <TouchableOpacity style={styles.botaoFoto} onPress={tirarFoto} disabled={salvando || fotos.length >= 5}>
+                <TouchableOpacity style={styles.botaoFoto} onPress={tirarFoto} disabled={salvando || ordemCriadaId !== null || fotos.length >= 5}>
                   <Ionicons name="camera-outline" size={18} color="#fff" />
                   <Text style={styles.botaoFotoTexto}>Câmera</Text>
                 </TouchableOpacity>
@@ -338,7 +381,7 @@ export default function NovaOrdemScreen() {
           {salvando ? <ActivityIndicator color="#fff" /> : (
             <>
               <Ionicons name="save-outline" size={20} color="#fff" />
-              <Text style={styles.botaoSalvarTexto}>Salvar Ordem de Serviço</Text>
+              <Text style={styles.botaoSalvarTexto}>{ordemCriadaId !== null ? (fotosPendentes?.length ? 'Reenviar fotos pendentes' : 'Ver resultado do cadastro') : 'Salvar Ordem de Serviço'}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -346,6 +389,33 @@ export default function NovaOrdemScreen() {
           <Text style={styles.botaoCancelarTexto}>Cancelar</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <Modal visible={mensagem !== null} transparent animationType="fade" onRequestClose={() => setMensagem(null)}>
+        <View style={styles.modalFundo}>
+          <View style={styles.modalCartao}>
+            <Ionicons
+              name={mensagem?.tipo === 'sucesso' ? 'checkmark-circle' : mensagem?.tipo === 'aviso' ? 'alert-circle' : 'close-circle'}
+              size={58}
+              color={mensagem?.tipo === 'sucesso' ? '#16a34a' : mensagem?.tipo === 'aviso' ? '#d97706' : '#dc2626'}
+            />
+            <Text style={styles.modalTitulo}>{mensagem?.titulo}</Text>
+            <Text style={styles.modalTexto}>{mensagem?.texto}</Text>
+            {mensagem?.irParaOrdens && (
+              <TouchableOpacity style={styles.modalBotao} onPress={() => { setMensagem(null); router.replace('/ordens'); }}>
+                <Text style={styles.modalBotaoTexto}>Ver Ordens de Serviço</Text>
+              </TouchableOpacity>
+            )}
+            {mensagem?.tipo === 'aviso' && (
+              <TouchableOpacity style={styles.modalBotaoSecundario} onPress={() => { setMensagem(null); salvar(); }}>
+                <Text style={styles.modalBotaoSecundarioTexto}>Tentar enviar fotos pendentes</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.modalFechar} onPress={() => setMensagem(null)}>
+              <Text style={styles.modalFecharTexto}>{mensagem?.irParaOrdens ? 'Permanecer nesta tela' : 'Entendi'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -392,5 +462,15 @@ const styles = StyleSheet.create({
   botaoDesabilitado: { opacity: 0.65 },
   botaoSalvarTexto: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
   botaoCancelar: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 15, alignItems: 'center' },
+  modalFundo: { flex: 1, backgroundColor: 'rgba(15,23,42,0.65)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalCartao: { width: '100%', maxWidth: 430, backgroundColor: '#fff', borderRadius: 18, padding: 24, alignItems: 'center' },
+  modalTitulo: { fontSize: 20, fontWeight: 'bold', color: '#0f172a', textAlign: 'center', marginTop: 12 },
+  modalTexto: { fontSize: 14, color: '#475569', textAlign: 'center', marginTop: 12, marginBottom: 18, lineHeight: 22 },
+  modalBotao: { width: '100%', backgroundColor: AZUL, borderRadius: 10, padding: 14, alignItems: 'center' },
+  modalBotaoTexto: { color: '#fff', fontWeight: 'bold' },
+  modalBotaoSecundario: { padding: 13, alignItems: 'center' },
+  modalBotaoSecundarioTexto: { color: AZUL, fontWeight: 'bold', textAlign: 'center' },
+  modalFechar: { padding: 12, alignItems: 'center' },
+  modalFecharTexto: { color: '#64748b', fontWeight: '600' },
   botaoCancelarTexto: { color: '#475569', fontWeight: '600' },
 });
