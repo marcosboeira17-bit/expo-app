@@ -1,5 +1,7 @@
 
 import { obterToken } from './auth';
+import type { ImagePickerAsset } from 'expo-image-picker';
+import { enviarFoto } from './fotos';
 
 // ==========================================
 // CONFIGURAÇÃO DA API INFRA SYSTEM
@@ -28,6 +30,33 @@ export type OrdemServico = {
 };
 
 // ==========================================
+// MODELO PARA CRIAR ORDEM DE SERVIÇO
+// ==========================================
+
+export type CriarOrdemServico = {
+  titulo: string;
+  localServico: string;
+  descricao: string;
+  prioridade: number;
+  observacoes: string;
+  tipoServico: number | null;
+  rede: string | null;
+  caixa: string | null;
+  dataEntrega: string | null;
+  turnoEntrega: number | null;
+  tecnicoResponsavelId: number | null;
+};
+
+// ==========================================
+// MODELO DE TÉCNICO
+// ==========================================
+
+export type Tecnico = {
+  id: number;
+  nome: string;
+};
+
+// ==========================================
 // FUNÇÃO AUXILIAR DE AUTENTICAÇÃO
 // ==========================================
 
@@ -47,12 +76,25 @@ async function obterHeaders() {
 }
 
 // ==========================================
+// VALIDAR IDENTIFICADOR
+// ==========================================
+
+function validarId(id: number): void {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error(
+      'Identificador da ordem de serviço inválido.'
+    );
+  }
+}
+
+// ==========================================
 // TRATAMENTO DE ERROS DA API
 // ==========================================
 
 async function verificarResposta(
   resposta: Response
-) {
+): Promise<void> {
+
   if (resposta.status === 401) {
     throw new Error(
       'Sessão expirada ou inválida. Faça login novamente.'
@@ -67,12 +109,22 @@ async function verificarResposta(
 
   if (resposta.status === 404) {
     throw new Error(
-      'Ordem de serviço não encontrada.'
+      'Ordem de serviço ou recurso não encontrado.'
+    );
+  }
+
+  if (resposta.status === 413) {
+    throw new Error(
+      'O arquivo excede o tamanho permitido pelo servidor.'
     );
   }
 
   if (!resposta.ok) {
+    const dados = await resposta.json().catch(() => null);
+
     throw new Error(
+      dados?.mensagem ??
+      dados?.title ??
       `Erro ao consultar a API. HTTP ${resposta.status}`
     );
   }
@@ -82,7 +134,6 @@ async function verificarResposta(
 // GET - LISTAR ORDENS DE SERVIÇO
 // ==========================================
 // Endpoint: GET /api/ordensservico
-// Retorna todas as ordens não arquivadas
 // ==========================================
 
 export async function buscarOrdensServico():
@@ -115,18 +166,13 @@ export async function buscarOrdensServico():
 // GET - CONSULTAR ORDEM POR ID
 // ==========================================
 // Endpoint: GET /api/ordensservico/{id}
-// Retorna os detalhes de uma ordem
 // ==========================================
 
 export async function buscarOrdemPorId(
   id: number
 ): Promise<OrdemServico> {
 
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error(
-      'Identificador da ordem de serviço inválido.'
-    );
-  }
+  validarId(id);
 
   const headers = await obterHeaders();
 
@@ -154,63 +200,45 @@ export async function buscarOrdemPorId(
   }
 
   return dados as OrdemServico;
-
 }
 
-export type CriarOrdemServico = {
-  titulo: string;
-  localServico: string;
-  descricao: string;
-  prioridade: number;
-  observacoes: string;
-  tipoServico: number | null;
-  rede: string | null;
-  caixa: string | null;
-  dataEntrega: string | null;
-  turnoEntrega: number | null;
-  tecnicoResponsavelId: number | null;
-};
+// ==========================================
+// GET - LISTAR TÉCNICOS
+// ==========================================
+// Endpoint: GET /api/ordensservico/tecnicos
+// ==========================================
 
-export type Tecnico = {
-  id: number;
-  nome: string;
-};
+export async function buscarTecnicos():
+  Promise<Tecnico[]> {
 
-export async function buscarTecnicos(): Promise<Tecnico[]> {
-  const token = await obterToken();
-
-  if (!token) {
-    throw new Error('Sessão não encontrada. Faça login novamente.');
-  }
+  const headers = await obterHeaders();
 
   const resposta = await fetch(
     `${API_URL}/api/ordensservico/tecnicos`,
     {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      method: 'GET',
+      headers,
     }
   );
 
-  if (resposta.status === 401) {
-    throw new Error('Sessão expirada. Faça login novamente.');
-  }
-
-  if (!resposta.ok) {
-    throw new Error(
-      `Erro ao consultar técnicos: HTTP ${resposta.status}`
-    );
-  }
+  await verificarResposta(resposta);
 
   const dados: unknown = await resposta.json();
 
   if (!Array.isArray(dados)) {
-    throw new Error('Resposta inválida ao consultar técnicos.');
+    throw new Error(
+      'Resposta inválida ao consultar técnicos.'
+    );
   }
 
   return dados as Tecnico[];
 }
+
+// ==========================================
+// POST - CRIAR ORDEM DE SERVIÇO
+// ==========================================
+// Endpoint: POST /api/ordensservico
+// ==========================================
 
 export async function criarOrdemServico(
   dados: CriarOrdemServico
@@ -220,115 +248,153 @@ export async function criarOrdemServico(
   titulo: string;
   status: string;
 }> {
-  const token = await obterToken();
 
-  if (!token) {
-    throw new Error('Sessão não encontrada. Faça login novamente.');
-  }
+  const headers = await obterHeaders();
 
   const resposta = await fetch(
     `${API_URL}/api/ordensservico`,
     {
       method: 'POST',
+
       headers: {
-        Accept: 'application/json',
+        ...headers,
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
+
       body: JSON.stringify(dados),
     }
   );
 
-  if (resposta.status === 401) {
-    throw new Error('Sessão expirada. Faça login novamente.');
-  }
+  await verificarResposta(resposta);
 
-  if (resposta.status === 403) {
+  const resultado = await resposta
+    .json()
+    .catch(() => null);
+
+  if (
+    !resultado ||
+    !Number.isInteger(resultado.id) ||
+    resultado.id <= 0
+  ) {
     throw new Error(
-      'Seu usuário não possui permissão para criar ordens de serviço.'
-    );
-  }
-
-  const resultado = await resposta.json().catch(() => null);
-
-  if (!resposta.ok) {
-    throw new Error(
-      resultado?.mensagem ??
-      resultado?.title ??
-      `Erro ao cadastrar O.S.: HTTP ${resposta.status}`
+      'A API não retornou um identificador válido para a O.S.'
     );
   }
 
   return resultado;
 }
 
+// ==========================================
+// IDENTIFICAR EXTENSÃO DA FOTOGRAFIA
+// ==========================================
 
-import type { ImagePickerAsset } from 'expo-image-picker';
-import { Platform } from 'react-native';
+function obterExtensaoFoto(
+  tipoConteudo: string
+): string {
+
+  switch (tipoConteudo.toLowerCase()) {
+
+    case 'image/png':
+      return 'png';
+
+    case 'image/webp':
+      return 'webp';
+
+    case 'image/heic':
+      return 'heic';
+
+    case 'image/heif':
+      return 'heif';
+
+    case 'image/gif':
+      return 'gif';
+
+    case 'image/bmp':
+      return 'bmp';
+
+    default:
+      return 'jpg';
+  }
+}
+
+// ==========================================
+// IDENTIFICAR TIPO DA FOTOGRAFIA
+// ==========================================
+
+function obterTipoFoto(
+  foto: ImagePickerAsset
+): string {
+
+  if (foto.mimeType) {
+    return foto.mimeType;
+  }
+
+  const caminho = (
+    foto.fileName || foto.uri
+  ).split('?')[0].toLowerCase();
+
+  if (caminho.endsWith('.png')) {
+    return 'image/png';
+  }
+
+  if (caminho.endsWith('.webp')) {
+    return 'image/webp';
+  }
+
+  if (caminho.endsWith('.heic')) {
+    return 'image/heic';
+  }
+
+  if (caminho.endsWith('.heif')) {
+    return 'image/heif';
+  }
+
+  if (caminho.endsWith('.gif')) {
+    return 'image/gif';
+  }
+
+  if (caminho.endsWith('.bmp')) {
+    return 'image/bmp';
+  }
+
+  return 'image/jpeg';
+}
+
+// ==========================================
+// POST - ENVIAR FOTOGRAFIA DA O.S.
+// ==========================================
+// O envio é centralizado em services/fotos.ts
+// Compatível com Android, iOS e Expo Web.
+// ==========================================
 
 export async function enviarFotoOrdem(
   ordemId: number,
   foto: ImagePickerAsset
 ): Promise<void> {
-  const token = await obterToken();
 
-  if (!token) {
-    throw new Error('Sessão expirada. Faça login novamente.');
-  }
+  validarId(ordemId);
 
-  const formData = new FormData();
-
-  const nome = foto.fileName ??
-    `foto-${Date.now()}.jpg`;
-
-  const tipo = foto.mimeType ?? 'image/jpeg';
-
-  if (Platform.OS === 'web') {
-    // No navegador, convertemos a imagem em Blob.
-    const respostaArquivo = await fetch(foto.uri);
-    if (!respostaArquivo.ok) {
-      throw new Error('Não foi possível ler a imagem.');
-    }
-
-    const blob = await respostaArquivo.blob();
-
-    formData.append('arquivo', blob, nome);
-  } else {
-    // No Android/iOS, o React Native utiliza URI.
-    formData.append('arquivo', {
-      uri: foto.uri,
-      name: nome,
-      type: tipo,
-    } as any);
-  }
-
-  const resposta = await fetch(
-    `${API_URL}/api/ordensservico/${ordemId}/fotos`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-      body: formData,
-    }
-  );
-
-  if (resposta.status === 401) {
-    throw new Error('Sessão expirada.');
-  }
-
-  if (resposta.status === 403) {
-    throw new Error('Sem permissão para enviar fotografias.');
-  }
-
-  if (!resposta.ok) {
-    const erro = await resposta.json().catch(() => null);
+  if (!foto || !foto.uri) {
     throw new Error(
-      erro?.mensagem ??
-      erro?.title ??
-      `Erro ao enviar fotografia: HTTP ${resposta.status}`
+      'Nenhuma fotografia válida foi selecionada.'
     );
   }
-}
 
+  const tipo = obterTipoFoto(foto);
+
+  const extensao = obterExtensaoFoto(tipo);
+
+  const nome =
+    foto.fileName?.trim() ||
+    `foto-${Date.now()}.${extensao}`;
+
+  // Utiliza o serviço centralizado de fotografias.
+  // O FormData é criado dentro do arquivo fotos.ts.
+
+  await enviarFoto(
+    ordemId,
+    foto.uri,
+    nome,
+    tipo
+  );
+}

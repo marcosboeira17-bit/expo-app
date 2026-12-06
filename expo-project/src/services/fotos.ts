@@ -1,9 +1,10 @@
-
 import {
   ImageSourcePropType,
   Platform,
 } from 'react-native';
 
+import { File, Paths } from 'expo-file-system';
+import { fetch as expoFetch } from 'expo/fetch';
 import { obterToken } from './auth';
 
 const API_URL =
@@ -45,7 +46,14 @@ async function autenticar(): Promise<string> {
 // TRATAMENTO DE ERROS HTTP
 // ==========================================
 
-function verificarResposta(resposta: Response): void {
+async function verificarResposta(
+  resposta: {
+    status: number;
+    ok: boolean;
+    text(): Promise<string>;
+  }
+): Promise<void> {
+
   if (resposta.status === 401) {
     throw new Error(
       'Sessão expirada ou inválida. Faça login novamente.'
@@ -64,8 +72,30 @@ function verificarResposta(resposta: Response): void {
     );
   }
 
-  if (!resposta.ok) {
+  if (resposta.status === 413) {
     throw new Error(
+      'A fotografia excede o tamanho permitido pelo servidor.'
+    );
+  }
+
+  if (!resposta.ok) {
+    const texto = await resposta.text().catch(() => '');
+
+    let mensagem = '';
+
+    try {
+      const dados = JSON.parse(texto);
+
+      mensagem =
+        dados?.mensagem ??
+        dados?.title ??
+        '';
+    } catch {
+      // Resposta sem JSON.
+    }
+
+    throw new Error(
+      mensagem ||
       `Erro na API de fotografias: HTTP ${resposta.status}`
     );
   }
@@ -77,9 +107,33 @@ function verificarResposta(resposta: Response): void {
 
 function validarId(id: number): void {
   if (!Number.isInteger(id) || id <= 0) {
-    throw new Error(
-      'Identificador inválido.'
-    );
+    throw new Error('Identificador inválido.');
+  }
+}
+
+// ==========================================
+// IDENTIFICAR EXTENSÃO DA IMAGEM
+// ==========================================
+
+function obterExtensao(tipo: string): string {
+  switch (tipo.toLowerCase()) {
+    case 'image/png':
+      return 'png';
+
+    case 'image/webp':
+      return 'webp';
+
+    case 'image/gif':
+      return 'gif';
+
+    case 'image/heic':
+      return 'heic';
+
+    case 'image/heif':
+      return 'heif';
+
+    default:
+      return 'jpg';
   }
 }
 
@@ -90,6 +144,7 @@ function validarId(id: number): void {
 export async function listarFotos(
   ordemServicoId: number
 ): Promise<FotoOrdemServico[]> {
+
   validarId(ordemServicoId);
 
   const token = await autenticar();
@@ -105,7 +160,7 @@ export async function listarFotos(
     }
   );
 
-  verificarResposta(resposta);
+  await verificarResposta(resposta);
 
   const dados: unknown = await resposta.json();
 
@@ -125,6 +180,7 @@ export async function listarFotos(
 export async function obterFonteFoto(
   fotoId: number
 ): Promise<ImageSourcePropType> {
+
   validarId(fotoId);
 
   const token = await autenticar();
@@ -132,61 +188,151 @@ export async function obterFonteFoto(
   const url =
     `${API_URL}/api/ordensservico/fotos/${fotoId}/arquivo`;
 
-  // ANDROID / IOS
-  if (Platform.OS !== 'web') {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'image/*',
+  };
+
+  // ========================================
+  // EXPO WEB
+  // ========================================
+
+  if (Platform.OS === 'web') {
+
+    const resposta = await fetch(url, {
+      method: 'GET',
+      headers,
+    });
+
+    await verificarResposta(resposta);
+
+    const blob = await resposta.blob();
+
+    if (!blob.type.startsWith('image/')) {
+      throw new Error(
+        'O servidor não retornou uma imagem válida.'
+      );
+    }
+
     return {
-      uri: url,
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      uri: URL.createObjectURL(blob),
     };
   }
 
-  // EXPO WEB
-  // Busca a imagem usando o token JWT.
-  const resposta = await fetch(url, {
+  // ========================================
+  // ANDROID / IOS
+  // ========================================
+
+  const resposta = await expoFetch(url, {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
   });
 
-  verificarResposta(resposta);
+  await verificarResposta(resposta);
 
-  const blob = await resposta.blob();
+  const tipoConteudo = (
+    resposta.headers.get('content-type') ?? ''
+  ).split(';')[0].trim().toLowerCase();
 
-  if (!blob.type.startsWith('image/')) {
+  if (!tipoConteudo.startsWith('image/')) {
     throw new Error(
-      'O servidor não retornou uma imagem válida.'
+      `Formato inválido retornado pela API: ${
+        tipoConteudo || 'desconhecido'
+      }`
     );
   }
 
-  // Cria uma URL temporária para exibição.
-  return {
-    uri: URL.createObjectURL(blob),
-  };
+  const bytes = await resposta.bytes();
+
+  if (bytes.length === 0) {
+    throw new Error(
+      'A fotografia retornada está vazia.'
+    );
+  }
+
+  const extensao = obterExtensao(tipoConteudo);
+
+  const arquivo = new File(
+    Paths.cache,
+    `infra-foto-${fotoId}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2)}.${extensao}`
+  );
+
+  try {
+    arquivo.create({
+      overwrite: true,
+      intermediates: true,
+    });
+
+    await arquivo.write(bytes);
+
+    return {
+      uri: arquivo.uri,
+    };
+
+  } catch (erro) {
+
+    try {
+      if (arquivo.exists) {
+        arquivo.delete();
+      }
+    } catch {
+      // Ignora falha de limpeza.
+    }
+
+    throw erro;
+  }
 }
 
 // ==========================================
-// LIBERAR IMAGEM TEMPORÁRIA DA WEB
+// LIBERAR IMAGEM TEMPORÁRIA
 // ==========================================
 
 export function liberarFonteFoto(
   fonte: ImageSourcePropType
 ): void {
-  if (Platform.OS !== 'web') {
+
+  if (
+    typeof fonte !== 'object' ||
+    fonte === null ||
+    Array.isArray(fonte) ||
+    !('uri' in fonte) ||
+    typeof fonte.uri !== 'string'
+  ) {
     return;
   }
 
+  const uri = fonte.uri;
+
+  // EXPO WEB
+  if (Platform.OS === 'web') {
+    if (uri.startsWith('blob:')) {
+      URL.revokeObjectURL(uri);
+    }
+
+    return;
+  }
+
+  // ANDROID / IOS
   if (
-    typeof fonte === 'object' &&
-    fonte !== null &&
-    !Array.isArray(fonte) &&
-    'uri' in fonte &&
-    typeof fonte.uri === 'string' &&
-    fonte.uri.startsWith('blob:')
+    uri.startsWith('file://') &&
+    uri.split('/').pop()?.startsWith('infra-foto-')
   ) {
-    URL.revokeObjectURL(fonte.uri);
+
+    try {
+      const arquivo = new File(uri);
+
+      if (arquivo.exists) {
+        arquivo.delete();
+      }
+
+    } catch (erro) {
+      console.warn(
+        'Não foi possível liberar a fotografia:',
+        erro
+      );
+    }
   }
 }
 
@@ -201,14 +347,25 @@ export async function enviarFoto(
   tipoConteudo: string,
   descricao?: string
 ): Promise<void> {
+
   validarId(ordemServicoId);
+
+  if (!uri) {
+    throw new Error(
+      'Nenhuma fotografia foi selecionada.'
+    );
+  }
 
   const token = await autenticar();
 
   const formulario = new FormData();
 
+  // ========================================
   // EXPO WEB
+  // ========================================
+
   if (Platform.OS === 'web') {
+
     const respostaArquivo = await fetch(uri);
 
     if (!respostaArquivo.ok) {
@@ -224,15 +381,35 @@ export async function enviarFoto(
       blob,
       nomeArquivo
     );
+
   } else {
-    // ANDROID / IOS
+
+    // ======================================
+    // ANDROID / IOS - EXPO FILE SYSTEM
+    // ======================================
+
+    const arquivo = new File(uri);
+
+    if (!arquivo.exists) {
+      throw new Error(
+        'O arquivo da fotografia não foi encontrado.'
+      );
+    }
+
+    if (arquivo.size === 0) {
+      throw new Error(
+        'O arquivo da fotografia está vazio.'
+      );
+    }
+
+    const nome =
+      nomeArquivo ||
+      `foto-${Date.now()}.${obterExtensao(tipoConteudo)}`;
+
     formulario.append(
       'arquivo',
-      {
-        uri,
-        name: nomeArquivo,
-        type: tipoConteudo,
-      } as any
+      arquivo,
+      nome
     );
   }
 
@@ -243,7 +420,10 @@ export async function enviarFoto(
     );
   }
 
-  const resposta = await fetch(
+  const requisicao =
+    Platform.OS === 'web' ? fetch : expoFetch;
+
+  const resposta = await requisicao(
     `${API_URL}/api/ordensservico/${ordemServicoId}/fotos`,
     {
       method: 'POST',
@@ -255,5 +435,5 @@ export async function enviarFoto(
     }
   );
 
-  verificarResposta(resposta);
+  await verificarResposta(resposta);
 }
