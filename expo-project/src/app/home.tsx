@@ -1,4 +1,3 @@
-
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -317,9 +316,7 @@ export default function HomeScreen() {
 
         <TouchableOpacity
           style={styles.acao}
-          onPress={() =>
-            emDesenvolvimento('Meu perfil')
-          }
+          onPress={() => router.push('/perfil')}
           activeOpacity={0.8}
         >
           <View style={styles.acaoIcone}>

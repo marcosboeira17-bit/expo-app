@@ -398,3 +398,47 @@ export async function enviarFotoOrdem(
     tipo
   );
 }
+
+// ==========================================
+// PATCH - INICIAR ORDEM DE SERVIÇO
+// ==========================================
+
+export async function iniciarOrdemServico(
+  id: number
+): Promise<{
+  mensagem: string;
+  id: number;
+  status: string;
+}> {
+
+  validarId(id);
+
+  const headers = await obterHeaders();
+
+  const resposta = await fetch(
+    `${API_URL}/api/ordensservico/${id}/iniciar`,
+    {
+      method: 'PATCH',
+      headers,
+    }
+  );
+
+  await verificarResposta(resposta);
+
+  const resultado = await resposta
+    .json()
+    .catch(() => null);
+
+  if (
+    !resultado ||
+    resultado.id !== id ||
+    resultado.status !== 'EmAndamento' ||
+    typeof resultado.mensagem !== 'string'
+  ) {
+    throw new Error(
+      'A API não confirmou o início da O.S. Atualize a tela.'
+    );
+  }
+
+  return resultado;
+}

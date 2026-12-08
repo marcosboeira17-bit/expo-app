@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "378338477131",
+    "project_id": "infra-system-9a25b",
+    "storage_bucket": "infra-system-9a25b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:378338477131:android:ce6f509d0f90b3da9db9ce",
+        "android_client_info": {
+          "package_name": "com.marcosboeira.expoproject"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyADA3DA8dKtfG99LIQWdrPW2QkY5zU2BGs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
