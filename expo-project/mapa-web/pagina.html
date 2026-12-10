@@ -35,6 +35,25 @@
     });
   }
 
+  var esperaCaixas = null;
+
+  function carregarCaixas() {
+    return new Promise(function (resolve, reject) {
+      esperaCaixas = { resolve: resolve, reject: reject };
+      enviar({ tipo: 'carregarCaixas' });
+    });
+  }
+
+  window.receberCaixas = function (geojson) {
+    var p = esperaCaixas; esperaCaixas = null;
+    if (p) p.resolve(geojson);
+  };
+
+  window.erroCaixas = function (mensagem) {
+    var p = esperaCaixas; esperaCaixas = null;
+    if (p) p.reject(new Error(mensagem));
+  };
+
   var api = null;
 
   // Chamadas pelo app (injectJavaScript).
@@ -43,6 +62,7 @@
       elemento: document.getElementById('mapa'),
       cidades: cidades,
       carregarCidade: carregarCidade,
+      carregarCaixas: carregarCaixas,
       carregarFonte: carregarFonte,
       podeEditar: false,
       localizacao: false,

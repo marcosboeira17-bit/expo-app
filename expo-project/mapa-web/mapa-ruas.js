@@ -185,7 +185,7 @@
     var busca = el('div', 'mr-busca');
     var campo = el('input');
     campo.type = 'search';
-    campo.placeholder = 'Pesquisar rua ou bairro';
+    campo.placeholder = 'Pesquisar rua, bairro ou caixa';
     campo.setAttribute('autocomplete', 'off');
     var listaResultados = el('div', 'mr-resultados');
     busca.appendChild(campo);
@@ -208,7 +208,10 @@
     var dadosAtuais = null;
     var indiceBusca = [];
 
-    if (cidades.length === 0) {
+    // Região padrão (Taquara, Parobé e Igrejinha) quando ainda não há cidades.
+    var REGIAO = [-50.95, -29.75, -50.65, -29.55];
+
+    if (cidades.length === 0 && !opcoes.carregarCaixas) {
       var vazio = el('div', 'mr-vazio', opcoes.textoSemCidades ||
         'Nenhuma cidade foi importada ainda. O administrador importa as ruas em Mapa > Importar.');
       raiz.appendChild(vazio);
@@ -219,7 +222,7 @@
     var mapa = new maplibregl.Map({
       container: divMapa,
       style: estilo(),
-      bounds: cidades[0].bbox,
+      bounds: cidades.length ? cidades[0].bbox : REGIAO,
       fitBoundsOptions: { padding: 20 },
       maxZoom: 19.5,
       minZoom: 9,
@@ -238,6 +241,95 @@
       }), 'bottom-right');
     }
 
+    // ===== Caixas de fibra (CTO, FTTB, torres) =====
+    var CORES_CAIXA = ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', '#3ecf8e'];
+    var caixasVisiveis = true;
+    var indiceCaixas = [];
+
+    function adicionarCamadasCaixas() {
+      mapa.addSource('caixas', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+        cluster: true,
+        clusterMaxZoom: 15,
+        clusterRadius: 45
+      });
+      mapa.addLayer({
+        id: 'caixas-grupo', type: 'circle', source: 'caixas', filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': '#2f9e6e',
+          'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 50, 24],
+          'circle-stroke-color': 'rgba(127,224,176,0.45)',
+          'circle-stroke-width': 5
+        }
+      });
+      mapa.addLayer({
+        id: 'caixas-grupo-num', type: 'symbol', source: 'caixas', filter: ['has', 'point_count'],
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-allow-overlap': true },
+        paint: { 'text-color': '#ffffff' }
+      });
+      mapa.addLayer({
+        id: 'caixas', type: 'circle', source: 'caixas', filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': CORES_CAIXA,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 4, 16, 7, 19, 11],
+          'circle-stroke-color': '#0f121b',
+          'circle-stroke-width': 2
+        }
+      });
+      mapa.addLayer({
+        id: 'caixas-nomes', type: 'symbol', source: 'caixas', minzoom: 16, filter: ['!', ['has', 'point_count']],
+        layout: {
+          'text-field': ['get', 'nome'], 'text-font': ['Noto Sans Regular'], 'text-size': 11,
+          'text-anchor': 'top', 'text-offset': [0, 0.9]
+        },
+        paint: { 'text-color': '#d9f7e8', 'text-halo-color': CORES.fundo, 'text-halo-width': 1.5 }
+      });
+    }
+
+    function carregarCaixas() {
+      if (!opcoes.carregarCaixas) return;
+      Promise.resolve(opcoes.carregarCaixas())
+        .then(function (geojson) {
+          if (!geojson || !geojson.features) return;
+          var aplicar = function () {
+            if (!mapa.getSource('caixas')) adicionarCamadasCaixas();
+            mapa.getSource('caixas').setData(geojson);
+          };
+          if (mapa.isStyleLoaded()) aplicar(); else mapa.once('load', aplicar);
+          indiceCaixas = geojson.features.map(function (f) {
+            var p = f.properties || {};
+            return {
+              tipo: 'c', nome: p.nome, props: p, coord: f.geometry.coordinates,
+              textoBusca: normalizar([p.nome, p.rede, p.tipo].join(' '))
+            };
+          });
+          desenharCidades();
+        })
+        .catch(function (erro) {
+          mostrarAviso('Não foi possível carregar as caixas: ' + (erro && erro.message ? erro.message : erro), 6);
+        });
+    }
+
+    function alternarCaixas() {
+      caixasVisiveis = !caixasVisiveis;
+      ['caixas-grupo', 'caixas-grupo-num', 'caixas', 'caixas-nomes'].forEach(function (id) {
+        if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', caixasVisiveis ? 'visible' : 'none');
+      });
+      desenharCidades();
+    }
+
+    function cartaoCaixa(p) {
+      var linhas = ['Tipo: ' + p.tipo];
+      if (p.portasTotal != null) {
+        linhas.push('Portas: ' + (p.portasLivres != null ? p.portasLivres + ' disponíveis de ' : '') + p.portasTotal);
+      }
+      if (p.rede) linhas.push('Rede: ' + p.rede);
+      if (p.olt) linhas.push('OLT: ' + p.olt);
+      if (p.cidade) linhas.push('Cidade: ' + p.cidade);
+      abrirCartao({ titulo: (p.tipo === 'Torre' ? 'TORRE - ' : 'CAIXA - ') + p.nome, linhas: linhas });
+    }
+
     function mostrarAviso(texto, segundos) {
       aviso.textContent = texto;
       aviso.style.display = texto ? 'block' : 'none';
@@ -254,6 +346,13 @@
         b.onclick = function () { abrirCidade(c); };
         barraCidades.appendChild(b);
       });
+      if (indiceCaixas.length) {
+        var bc = el('button', 'mr-cidade' + (caixasVisiveis ? ' ativa' : ''), (caixasVisiveis ? '● ' : '○ ') + 'Caixas');
+        bc.type = 'button';
+        bc.title = 'Mostrar ou esconder as caixas de fibra';
+        bc.onclick = alternarCaixas;
+        barraCidades.appendChild(bc);
+      }
     }
 
     function montarIndice(geojson) {
@@ -351,6 +450,20 @@
     // Toque numa rua: mostra nome, bairro e cidade.
     mapa.on('click', function (e) {
       var p = e.point;
+      var caixa = caixasVisiveis && mapa.getLayer('caixas')
+        ? mapa.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ['caixas', 'caixas-grupo'] })
+        : [];
+      if (caixa.length) {
+        var f = caixa[0];
+        if (f.properties.point_count) {
+          Promise.resolve(mapa.getSource('caixas').getClusterExpansionZoom(f.properties.cluster_id))
+            .then(function (zoom) { mapa.easeTo({ center: f.geometry.coordinates, zoom: Math.min(zoom + 0.5, 19) }); });
+          return;
+        }
+        destacar(null);
+        cartaoCaixa(f.properties);
+        return;
+      }
       var achados = mapa.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers: ['ruas'] });
       if (!achados.length) { fecharCartao(); return; }
       var rua = achados[0].properties;
@@ -366,6 +479,11 @@
     });
 
     mapa.on('mouseenter', 'ruas', function () { mapa.getCanvas().style.cursor = 'pointer'; });
+    mapa.on('mousemove', function (e) {
+      if (!mapa.getLayer('caixas')) return;
+      var sobre = mapa.queryRenderedFeatures(e.point, { layers: ['caixas', 'caixas-grupo'] }).length > 0;
+      if (sobre) mapa.getCanvas().style.cursor = 'pointer';
+    });
     mapa.on('mouseleave', 'ruas', function () { mapa.getCanvas().style.cursor = ''; });
 
     // Pesquisa por rua ou bairro (sem acento, várias palavras).
@@ -374,20 +492,28 @@
       listaResultados.innerHTML = '';
       if (!termos.length) { listaResultados.classList.remove('aberto'); return; }
 
-      var achados = indiceBusca.filter(function (it) {
+      var confere = function (it) {
         return termos.every(function (t) { return it.textoBusca.indexOf(t) >= 0; });
-      }).slice(0, 40);
+      };
+      var achados = indiceCaixas.filter(confere).slice(0, 15)
+        .concat(indiceBusca.filter(confere).slice(0, 40));
 
       if (!achados.length) {
-        listaResultados.appendChild(el('div', 'mr-resultado', 'Nada encontrado em ' + cidadeAtual.nome));
+        listaResultados.appendChild(el('div', 'mr-resultado', 'Nada encontrado' + (cidadeAtual ? ' em ' + cidadeAtual.nome : '')));
       }
 
       achados.forEach(function (it) {
         var linha = el('div', 'mr-resultado');
-        linha.appendChild(el('b', null, (it.tipo === 'b' ? 'Bairro ' : '') + it.nome));
-        linha.appendChild(el('small', null, it.tipo === 'b'
-          ? cidadeAtual.nome
-          : (it.listaBairros.length ? it.listaBairros.join(', ') : 'Bairro não identificado')));
+        if (it.tipo === 'c') {
+          linha.appendChild(el('b', null, (it.props.tipo === 'Torre' ? 'Torre ' : 'Caixa ') + it.nome));
+          linha.appendChild(el('small', null, [it.props.tipo, it.props.rede ? 'Rede ' + it.props.rede : null, it.props.cidade]
+            .filter(Boolean).join(' · ')));
+        } else {
+          linha.appendChild(el('b', null, (it.tipo === 'b' ? 'Bairro ' : '') + it.nome));
+          linha.appendChild(el('small', null, it.tipo === 'b'
+            ? cidadeAtual.nome
+            : (it.listaBairros.length ? it.listaBairros.join(', ') : 'Bairro não identificado')));
+        }
         linha.onclick = function () { irPara(it); };
         listaResultados.appendChild(linha);
       });
@@ -397,6 +523,13 @@
     function irPara(it) {
       listaResultados.classList.remove('aberto');
       campo.blur();
+      if (it.tipo === 'c') {
+        if (!caixasVisiveis) alternarCaixas();
+        mapa.flyTo({ center: it.coord, zoom: 17.5 });
+        destacar(null);
+        cartaoCaixa(it.props);
+        return;
+      }
       var largura = it.bbox[2] - it.bbox[0], altura = it.bbox[3] - it.bbox[1];
       if (largura < 0.002 && altura < 0.002) {
         mapa.flyTo({ center: [(it.bbox[0] + it.bbox[2]) / 2, (it.bbox[1] + it.bbox[3]) / 2], zoom: 16.5 });
@@ -428,12 +561,15 @@
     divMapa.addEventListener('pointerdown', function () { listaResultados.classList.remove('aberto'); });
 
     var inicial = cidades.filter(function (c) { return c.id === opcoes.cidadeInicialId; })[0] || cidades[0];
-    abrirCidade(inicial);
+    if (inicial) abrirCidade(inicial);
+    else mostrarAviso(opcoes.textoSemCidades || 'As ruas ainda não foram importadas.', 8);
+    carregarCaixas();
 
     return {
       mapa: mapa,
       mostrarAviso: mostrarAviso,
       recarregar: function () { if (cidadeAtual) abrirCidade(cidadeAtual); },
+      recarregarCaixas: carregarCaixas,
       dados: function () { return dadosAtuais; }
     };
   }

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { MAPA_HTML } from '../mapa/mapaHtml.generated';
-import { listarCidades, obterRuasCidade, type CidadeMapa } from '../services/mapa';
+import { listarCidades, obterCaixas, obterRuasCidade, type CidadeMapa } from '../services/mapa';
 
 const AZUL = '#0d47a1';
 
@@ -49,6 +49,16 @@ export default function MapaScreen() {
     }
   }, [js]);
 
+  const enviarCaixas = useCallback(async () => {
+    try {
+      const { texto } = await obterCaixas();
+      js(`window.receberCaixas(${texto})`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'erro desconhecido';
+      js(`window.erroCaixas(${JSON.stringify(msg)})`);
+    }
+  }, [js]);
+
   const aoReceber = useCallback((evento: WebViewMessageEvent) => {
     let msg: { tipo?: string; id?: number; mensagem?: string };
     try {
@@ -58,8 +68,9 @@ export default function MapaScreen() {
     }
     if (msg.tipo === 'pronto') void iniciar();
     else if (msg.tipo === 'carregarCidade' && typeof msg.id === 'number') void enviarCidade(msg.id);
+    else if (msg.tipo === 'carregarCaixas') void enviarCaixas();
     else if (msg.tipo === 'erro') console.warn('Mapa:', msg.mensagem);
-  }, [iniciar, enviarCidade]);
+  }, [iniciar, enviarCidade, enviarCaixas]);
 
   return (
     <View style={styles.container}>
@@ -69,7 +80,7 @@ export default function MapaScreen() {
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.titulo}>Mapa</Text>
-          <Text style={styles.subtitulo}>Ruas e bairros</Text>
+          <Text style={styles.subtitulo}>Ruas, bairros e caixas</Text>
         </View>
       </View>
 

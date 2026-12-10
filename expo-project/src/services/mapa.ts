@@ -79,6 +79,31 @@ export async function listarCidades(): Promise<ListaCidades> {
   }
 }
 
+// Caixas de fibra (CTO, FTTB, torres) em GeoJSON, como texto.
+// Usa o ETag para não baixar de novo quando nada mudou; sem internet usa o arquivo salvo.
+export async function obterCaixas(): Promise<{ texto: string; antigo: boolean }> {
+  const salvo = await lerSeExistir('caixas.json').catch(() => null);
+  const etag = await lerSeExistir('caixas.etag').catch(() => null);
+
+  try {
+    const headers = await cabecalhos();
+    if (salvo && etag) headers['If-None-Match'] = etag;
+
+    const resposta = await fetch(`${API_URL}/api/mapa/caixas`, { headers });
+    if (resposta.status === 304 && salvo) return { texto: salvo, antigo: false };
+    if (!resposta.ok) throw new Error(`Erro ao baixar as caixas (${resposta.status}).`);
+
+    const texto = await resposta.text();
+    await gravar('caixas.json', texto);
+    const novoEtag = resposta.headers.get('ETag');
+    if (novoEtag) await gravar('caixas.etag', novoEtag);
+    return { texto, antigo: false };
+  } catch (erro) {
+    if (salvo) return { texto: salvo, antigo: true };
+    throw erro;
+  }
+}
+
 // Retorna o GeoJSON da cidade como texto.
 // Usa o arquivo salvo quando a versão é a mesma ou quando não há internet.
 export async function obterRuasCidade(cidade: CidadeMapa): Promise<{ texto: string; antigo: boolean }> {

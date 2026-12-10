@@ -300,7 +300,7 @@ export default function HomeScreen() {
             </Text>
 
             <Text style={styles.acaoDescricao}>
-              Ruas e bairros de Taquara, Parobé e Igrejinha
+              Ruas, bairros e caixas de fibra
             </Text>
           </View>
 
