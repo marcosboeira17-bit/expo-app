@@ -9,6 +9,9 @@ export type ResumoDashboard = {
   novas: number;
   emAndamento: number;
   concluidas: number;
+  // O.S. rejeitadas pelo projetista (status Pendente).
+  // Opcional: APIs antigas não enviam este campo.
+  pendentes?: number;
 };
 
 export async function buscarResumo():

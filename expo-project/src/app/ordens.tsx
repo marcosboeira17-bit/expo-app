@@ -20,12 +20,13 @@ import {
   OrdemServico,
 } from '../services/ordensServico';
 
-type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Concluida';
+type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida';
 
 const FILTROS: { valor: Filtro; titulo: string }[] = [
   { valor: 'Todas', titulo: 'Todas' },
   { valor: 'Nova', titulo: 'Novas' },
   { valor: 'EmAndamento', titulo: 'Em andamento' },
+  { valor: 'Pendente', titulo: 'Pendentes' },
   { valor: 'Concluida', titulo: 'Concluídas' },
 ];
 
@@ -34,6 +35,7 @@ function nomeStatus(status: string) {
     case 'Nova': return 'Nova';
     case 'EmAndamento': return 'Em andamento';
     case 'Concluida': return 'Concluída';
+    case 'Pendente': return 'Pendente';
     default: return status;
   }
 }
@@ -43,6 +45,7 @@ function corStatus(status: string) {
     case 'Nova': return '#2563eb';
     case 'EmAndamento': return '#d97706';
     case 'Concluida': return '#16a34a';
+    case 'Pendente': return '#dc2626';
     default: return '#64748b';
   }
 }

@@ -189,10 +189,10 @@ export default function HomeScreen() {
         {erro && <Text style={styles.erro}>{erro}</Text>}
         <View style={styles.gridResumo}>
           <CardResumo
-            titulo="Total de O.S."
-            valor={resumo ? String(resumo.total) : "--"}
-            icone="documents-outline"
-            cor="#0d47a1"
+            titulo="Pendentes"
+            valor={resumo ? String(resumo.pendentes ?? 0) : "--"}
+            icone="alert-circle-outline"
+            cor="#dc2626"
           />
 
           <CardResumo

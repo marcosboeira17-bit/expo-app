@@ -26,6 +26,16 @@ export type OrdemServico = {
   tecnicoResponsavelId: number | null;
   operadorId: number | null;
   projetistaId: number | null;
+  // Nomes dos responsáveis (vêm em GET /api/ordensservico/{id})
+  tecnicoResponsavelNome?: string | null;
+  operadorNome?: string | null;
+  projetistaNome?: string | null;
+  // Rede e caixa da O.S.
+  rede?: string | null;
+  caixa?: string | null;
+  // Pendência marcada pelo projetista (status 'Pendente')
+  observacaoPendencia?: string | null;
+  dataPendencia?: string | null;
   servicoExecutado?: string | null;
   tecnicoExecutorId?: number | null;
   tecnicoExecutorNome?: string | null;

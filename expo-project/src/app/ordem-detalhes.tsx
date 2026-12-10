@@ -47,6 +47,7 @@ function nomeStatus(status: string) {
     case 'Nova': return 'Nova';
     case 'EmAndamento': return 'Em andamento';
     case 'Concluida': return 'Concluída';
+    case 'Pendente': return 'Pendente';
     case 'Arquivada': return 'Arquivada';
     default: return status;
   }
@@ -178,7 +179,7 @@ export default function OrdemDetalhesScreen() {
   }
 
   async function selecionarFotos(camera = false) {
-    if (!ordem || ordem.status !== 'EmAndamento' || !ordem.podeConcluir ||
+    if (!ordem || (ordem.status !== 'EmAndamento' && ordem.status !== 'Pendente') || !ordem.podeConcluir ||
         operacao.current !== null || selecaoEmCurso.current || confirmandoConclusao) return;
     const vagas = 5 - fotosFechamento.length;
     if (vagas <= 0) {
@@ -231,7 +232,7 @@ export default function OrdemDetalhesScreen() {
   }
 
   function solicitarConclusao() {
-    if (!ordem || ordem.status !== 'EmAndamento' || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
+    if (!ordem || (ordem.status !== 'EmAndamento' && ordem.status !== 'Pendente') || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
     setSucesso(null);
     setErroInicio(null);
     if (!servicoExecutado.trim()) {
@@ -242,7 +243,7 @@ export default function OrdemDetalhesScreen() {
   }
 
   async function confirmarConclusao() {
-    if (!ordem || ordem.status !== 'EmAndamento' || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
+    if (!ordem || (ordem.status !== 'EmAndamento' && ordem.status !== 'Pendente') || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
     const descricao = servicoExecutado.trim();
     if (!descricao) {
       setConfirmandoConclusao(false);
@@ -343,7 +344,8 @@ export default function OrdemDetalhesScreen() {
             <View style={styles.statusContainer}>
               <Ionicons name="ellipse" size={12} color={
                 ordem.status === 'Concluida' ? '#16a34a' :
-                ordem.status === 'EmAndamento' ? '#f59e0b' : '#2563eb'
+                ordem.status === 'EmAndamento' ? '#f59e0b' :
+                ordem.status === 'Pendente' ? '#dc2626' : '#2563eb'
               } />
               <Text style={styles.statusTexto}>{nomeStatus(ordem.status)}</Text>
             </View>
@@ -383,8 +385,8 @@ export default function OrdemDetalhesScreen() {
               </>
             )}
 
-            {/* CONCLUIR O.S. — apenas técnico ativo e ordem em andamento */}
-            {ordem.status === 'EmAndamento' && ordem.podeConcluir === true && (
+            {/* CONCLUIR O.S. — apenas técnico ativo e ordem em andamento ou pendente */}
+            {(ordem.status === 'EmAndamento' || ordem.status === 'Pendente') && ordem.podeConcluir === true && (
               <View style={styles.fechamento}>
                 <Text style={styles.confirmacaoTitulo}>Fechamento da O.S.</Text>
                 <Text style={styles.confirmacaoTexto}>Descreva o serviço realizado (obrigatório).</Text>
@@ -493,7 +495,12 @@ export default function OrdemDetalhesScreen() {
             <Campo titulo="Local do serviço" valor={ordem.localServico} />
             <Campo titulo="Descrição" valor={ordem.descricao} />
             <Campo titulo="Prioridade" valor={ordem.prioridade} />
+            <Campo titulo="Rede" valor={ordem.rede} />
+            <Campo titulo="Caixa" valor={ordem.caixa} />
             <Campo titulo="Observações" valor={ordem.observacoes} />
+            {ordem.status === 'Pendente' || ordem.observacaoPendencia ? (
+              <Campo titulo="Pendência apontada pelo projetista" valor={ordem.observacaoPendencia} />
+            ) : null}
             {ordem.status === 'Concluida' || ordem.servicoExecutado ? (
               <Campo titulo="Serviço executado" valor={ordem.servicoExecutado} />
             ) : null}
@@ -509,12 +516,12 @@ export default function OrdemDetalhesScreen() {
           {/* RESPONSÁVEIS */}
           <View style={styles.card}>
             <Text style={styles.secao}>Responsáveis</Text>
-            <Campo titulo="Técnico responsável (ID)" valor={ordem.tecnicoResponsavelId} />
+            <Campo titulo="Técnico responsável" valor={ordem.tecnicoResponsavelNome ?? ordem.tecnicoResponsavelId} />
             {(ordem.status === 'Concluida' || ordem.tecnicoExecutorId != null) && (
               <Campo titulo="Técnico executor" valor={ordem.tecnicoExecutorNome || ordem.tecnicoExecutorId} />
             )}
-            <Campo titulo="Operador (ID)" valor={ordem.operadorId} />
-            <Campo titulo="Projetista (ID)" valor={ordem.projetistaId} />
+            <Campo titulo="Operador" valor={ordem.operadorNome ?? ordem.operadorId} />
+            <Campo titulo="Projetista" valor={ordem.projetistaNome ?? ordem.projetistaId} />
           </View>
 
           {/* EVIDÊNCIAS FOTOGRÁFICAS — componente original, sem alterações */}

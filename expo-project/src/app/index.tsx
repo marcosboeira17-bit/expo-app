@@ -191,30 +191,9 @@ export default function LoginScreen() {
       // Limpar senha da tela
       setSenha('');
 
-      // 6. REDIRECIONAR PARA HOME
+      // 6. REDIRECIONAR PARA HOME (sem alerta de boas-vindas)
 
-      if (Platform.OS === 'web') {
-        // Expo Web: navegação automática
-        router.replace('/home');
-      } else {
-        // Android e iOS: mensagem de boas-vindas
-        Alert.alert(
-          'Login realizado!',
-          `Bem-vindo, ${dados.usuario.nome}!\n\n` +
-            `Função: ${dados.usuario.funcao}` +
-            (dados.usuario.administrador
-              ? '\nAdministrador: Sim'
-              : ''),
-          [
-            {
-              text: 'Continuar',
-              onPress: () => {
-                router.replace('/home');
-              },
-            },
-          ]
-        );
-      }
+      router.replace('/home');
     } catch (erro) {
       console.error(
         'Erro ao realizar login:',
