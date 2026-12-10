@@ -1,4 +1,3 @@
-
 import { obterToken } from './auth';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { enviarFoto } from './fotos';
@@ -27,6 +26,10 @@ export type OrdemServico = {
   tecnicoResponsavelId: number | null;
   operadorId: number | null;
   projetistaId: number | null;
+  servicoExecutado?: string | null;
+  tecnicoExecutorId?: number | null;
+  tecnicoExecutorNome?: string | null;
+  podeConcluir?: boolean;
 };
 
 // ==========================================
@@ -102,7 +105,9 @@ async function verificarResposta(
   }
 
   if (resposta.status === 403) {
+    const dados = await resposta.json().catch(() => null);
     throw new Error(
+      dados?.mensagem ??
       'Você não tem permissão para acessar este recurso.'
     );
   }
@@ -200,6 +205,95 @@ export async function buscarOrdemPorId(
   }
 
   return dados as OrdemServico;
+}
+
+// ==========================================
+// PATCH - INICIAR ORDEM DE SERVIÇO
+// ==========================================
+// Endpoint: PATCH /api/ordensservico/{id}/iniciar
+// ==========================================
+
+export async function iniciarOrdemServico(
+  id: number
+): Promise<{
+  mensagem: string;
+  id: number;
+  status: string;
+  podeConcluir?: boolean;
+}> {
+
+  validarId(id);
+
+  const headers = await obterHeaders();
+
+  const resposta = await fetch(
+    `${API_URL}/api/ordensservico/${id}/iniciar`,
+    {
+      method: 'PATCH',
+      headers,
+    }
+  );
+
+  await verificarResposta(resposta);
+
+  const resultado = await resposta
+    .json()
+    .catch(() => null);
+
+  if (
+    !resultado ||
+    resultado.id !== id ||
+    resultado.status !== 'EmAndamento' ||
+    typeof resultado.mensagem !== 'string'
+  ) {
+    throw new Error(
+      'A API não confirmou o início da O.S. Atualize a tela.'
+    );
+  }
+
+  return resultado;
+}
+
+// ==========================================
+// PATCH - CONCLUIR ORDEM DE SERVIÇO
+// ==========================================
+export type ResultadoConclusao = {
+  mensagem: string;
+  id: number;
+  status: 'Concluida';
+  servicoExecutado: string;
+  tecnicoExecutorId: number;
+  tecnicoExecutorNome: string;
+  dataConclusao: string;
+  podeConcluir: false;
+};
+
+export async function concluirOrdemServico(
+  id: number,
+  servicoExecutado: string
+): Promise<ResultadoConclusao> {
+  validarId(id);
+  const servico = servicoExecutado.trim();
+  if (!servico) throw new Error('Informe o serviço executado.');
+
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/concluir`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ servicoExecutado: servico }),
+  });
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || resultado.id !== id || resultado.status !== 'Concluida' ||
+      typeof resultado.mensagem !== 'string' ||
+      typeof resultado.servicoExecutado !== 'string' ||
+      !Number.isInteger(resultado.tecnicoExecutorId) || resultado.tecnicoExecutorId <= 0 ||
+      typeof resultado.tecnicoExecutorNome !== 'string' ||
+      typeof resultado.dataConclusao !== 'string' ||
+      Number.isNaN(Date.parse(resultado.dataConclusao)) || resultado.podeConcluir !== false) {
+    throw new Error('A API não confirmou o fechamento. Atualize a ordem antes de tentar novamente.');
+  }
+  return resultado;
 }
 
 // ==========================================
@@ -397,48 +491,4 @@ export async function enviarFotoOrdem(
     nome,
     tipo
   );
-}
-
-// ==========================================
-// PATCH - INICIAR ORDEM DE SERVIÇO
-// ==========================================
-
-export async function iniciarOrdemServico(
-  id: number
-): Promise<{
-  mensagem: string;
-  id: number;
-  status: string;
-}> {
-
-  validarId(id);
-
-  const headers = await obterHeaders();
-
-  const resposta = await fetch(
-    `${API_URL}/api/ordensservico/${id}/iniciar`,
-    {
-      method: 'PATCH',
-      headers,
-    }
-  );
-
-  await verificarResposta(resposta);
-
-  const resultado = await resposta
-    .json()
-    .catch(() => null);
-
-  if (
-    !resultado ||
-    resultado.id !== id ||
-    resultado.status !== 'EmAndamento' ||
-    typeof resultado.mensagem !== 'string'
-  ) {
-    throw new Error(
-      'A API não confirmou o início da O.S. Atualize a tela.'
-    );
-  }
-
-  return resultado;
 }

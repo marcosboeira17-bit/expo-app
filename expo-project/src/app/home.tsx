@@ -10,13 +10,14 @@ import {
   StyleSheet,
   StatusBar,
   Alert,
+  Platform,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarResumo, ResumoDashboard } from '../services/dashboard';
-import { removerToken } from '../services/auth';
+import { removerToken, sincronizarNotificacoes } from '../services/auth';
 
 const AZUL = '#0d47a1';
 
@@ -77,6 +78,11 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void carregarResumo();
+    if (Platform.OS === 'android') {
+      void sincronizarNotificacoes().catch(() => {
+        console.warn('Não foi possível registrar as notificações. Tente pela tela Notificações.');
+      });
+    }
   }, [carregarResumo]));
 
   function sair() {
@@ -97,13 +103,6 @@ export default function HomeScreen() {
           },
         },
       ]
-    );
-  }
-
-  function emDesenvolvimento(recurso: string) {
-    Alert.alert(
-      recurso,
-      'Esta funcionalidade será integrada à API do Infra System.'
     );
   }
 
@@ -284,9 +283,7 @@ export default function HomeScreen() {
 
         <TouchableOpacity
           style={styles.acao}
-          onPress={() =>
-            emDesenvolvimento('Notificações')
-          }
+          onPress={() => router.push('/notificacoes')}
           activeOpacity={0.8}
         >
           <View style={styles.acaoIcone}>

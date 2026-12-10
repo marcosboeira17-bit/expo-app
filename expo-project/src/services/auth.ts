@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { vincularDispositivo, desvincularDispositivo, limparNotificacoesLocais, type ResultadoNotificacoes } from './notificacoes';
 
 const TOKEN_KEY = 'infra_system_token';
 const API_URL = 'https://marcosboeira-001-site1.ltempurl.com';
@@ -43,15 +44,45 @@ export async function obterToken(): Promise<string | null> {
   return await SecureStore.getItemAsync(TOKEN_KEY);
 }
 
+// Serializa o registro e a saída para não cadastrar um aparelho depois do logout.
+let operacaoPush: Promise<ResultadoNotificacoes> | null = null;
+let encerrandoSessao = false;
+
+export function sincronizarNotificacoes(): Promise<ResultadoNotificacoes> {
+  if (Platform.OS !== 'android' || encerrandoSessao) return Promise.resolve('indisponivel');
+  if (operacaoPush) return operacaoPush;
+  operacaoPush = (async () => {
+    const jwt = await obterToken();
+    if (!jwt || encerrandoSessao) return 'indisponivel';
+    return await vincularDispositivo(jwt);
+  })().finally(() => { operacaoPush = null; });
+  return operacaoPush;
+}
+
 // REMOVER TOKEN JWT - LOGOUT
 export async function removerToken(): Promise<void> {
   if (Platform.OS === 'web') {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(TOKEN_KEY);
-    }
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(TOKEN_KEY);
     return;
   }
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  encerrandoSessao = true;
+  try {
+    if (operacaoPush) await operacaoPush.catch(() => undefined);
+    const jwt = await obterToken();
+    if (jwt) {
+      try {
+        await desvincularDispositivo(jwt);
+      } catch {
+        // O logout local continua disponível sem rede ou com JWT vencido.
+        // O vínculo no servidor poderá permanecer até o próximo registro.
+        console.warn('Não foi possível desvincular o dispositivo no servidor.');
+      }
+    }
+    await limparNotificacoesLocais().catch(() => undefined);
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+  } finally {
+    encerrandoSessao = false;
+  }
 }
 
 // GET /api/auth/me - PERFIL DO USUÁRIO AUTENTICADO

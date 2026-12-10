@@ -1,22 +1,34 @@
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 
-void SplashScreen.preventAutoHideAsync().catch((erro) => {
-  console.warn('Não foi possível manter a splash screen:', erro);
-});
+// A splash nativa não deve bloquear a navegação no navegador.
+if (Platform.OS !== 'web') {
+  void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+}
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    void import('@/services/notificacoes')
+      .then(({ configurarNotificacoes }) => configurarNotificacoes())
+      .catch(() => {
+        console.warn('Não foi possível configurar o canal de notificações.');
+      });
+  }, []);
+
   return (
     <>
-      <AnimatedSplashOverlay />
+      {Platform.OS !== 'web' && <AnimatedSplashOverlay />}
 
-      {/* O Expo Router registra automaticamente as telas da pasta app. */}
       <Stack
         screenOptions={{
           headerShown: false,
-          animation: 'slide_from_right',
+          animation: Platform.OS === 'web' ? 'none' : 'slide_from_right',
         }}
       />
     </>

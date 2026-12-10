@@ -27,6 +27,31 @@ import {
 
 const AZUL = '#0d47a1';
 
+// DataEnvio é armazenada em UTC no SQL Server. Quando a API
+// retorna uma data sem fuso, interpretamos o valor como UTC.
+function formatarDataEnvio(data: string | null | undefined): string {
+  if (!data) return 'Não informada';
+
+  const texto = data.trim();
+  if (!texto) return 'Não informada';
+
+  const possuiFuso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(texto);
+  const valor = new Date(possuiFuso ? texto : `${texto}Z`);
+
+  if (Number.isNaN(valor.getTime())) return 'Data inválida';
+
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(valor).replace(', ', ' às ');
+}
+
+
 // ==========================================
 // MODELOS
 // ==========================================
@@ -688,6 +713,10 @@ export default function GaleriaFotos({
                 {selecionada.foto.usuarioEnvioNome ||
                   'Não identificado'}
 
+              </Text>
+
+              <Text style={styles.usuario}>
+                Enviada em: {formatarDataEnvio(selecionada.foto.dataEnvio)}
               </Text>
 
             </>

@@ -1,8 +1,12 @@
 import React, { useCallback, useRef, useState } from 'react';
 import GaleriaFotos from '../components/GaleriaFotos';
+import * as ImagePicker from 'expo-image-picker';
 import {
   View,
   Text,
+  TextInput,
+  Image,
+  Platform,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
@@ -16,6 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   buscarOrdemPorId,
   iniciarOrdemServico,
+  concluirOrdemServico,
+  enviarFotoOrdem,
   type OrdemServico,
 } from '../services/ordensServico';
 
@@ -23,9 +29,17 @@ const AZUL = '#0d47a1';
 
 function formatarData(data: string | null) {
   if (!data) return 'Não informada';
+  // SQL Server retorna datas de O.S. sem offset. São horários civis,
+  // então não os reinterpretamos no fuso do aparelho.
+  const civil = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(data);
+  if (civil) return `${civil[3]}/${civil[2]}/${civil[1]} às ${civil[4]}:${civil[5]}`;
   const valor = new Date(data);
   if (Number.isNaN(valor.getTime())) return 'Data inválida';
-  return valor.toLocaleDateString('pt-BR');
+  return valor.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  });
 }
 
 function nomeStatus(status: string) {
@@ -65,6 +79,14 @@ export default function OrdemDetalhesScreen() {
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [erroInicio, setErroInicio] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
+  const [servicoExecutado, setServicoExecutado] = useState('');
+  const [confirmandoConclusao, setConfirmandoConclusao] = useState(false);
+  const [concluindo, setConcluindo] = useState(false);
+  const [fotosFechamento, setFotosFechamento] = useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [selecionandoFotos, setSelecionandoFotos] = useState(false);
+  const [progressoFotos, setProgressoFotos] = useState<string | null>(null);
+  const [versaoGaleria, setVersaoGaleria] = useState(0);
+  const selecaoEmCurso = useRef(false);
 
   // Evita envios duplicados e respostas de uma tela que já perdeu o foco.
   const sessaoTela = useRef(0);
@@ -84,6 +106,12 @@ export default function OrdemDetalhesScreen() {
         setSucesso(null);
         setErroInicio(null);
         setIniciando(false);
+        setConcluindo(false);
+        setConfirmandoConclusao(false);
+        setServicoExecutado('');
+        setFotosFechamento([]);
+        setProgressoFotos(null);
+        setSelecionandoFotos(false);
 
         try {
           const numero = Number(id);
@@ -91,7 +119,10 @@ export default function OrdemDetalhesScreen() {
             throw new Error('Número da ordem inválido.');
           }
           const dados = await buscarOrdemPorId(numero);
-          if (ativo) setOrdem(dados);
+          if (ativo) {
+            setOrdem(dados);
+            setServicoExecutado(dados.servicoExecutado ?? '');
+          }
         } catch (e) {
           if (ativo) {
             setErro(e instanceof Error ? e.message : 'Erro ao consultar a ordem.');
@@ -133,7 +164,7 @@ export default function OrdemDetalhesScreen() {
 
       // Atualiza a tela somente após a confirmação da API.
       setOrdem(anterior => anterior?.id === ordemId
-        ? { ...anterior, status: resultado.status }
+        ? { ...anterior, status: resultado.status, podeConcluir: resultado.podeConcluir }
         : anterior);
       setSucesso(resultado.mensagem);
     } catch (e) {
@@ -146,13 +177,137 @@ export default function OrdemDetalhesScreen() {
     }
   }
 
+  async function selecionarFotos(camera = false) {
+    if (!ordem || ordem.status !== 'EmAndamento' || !ordem.podeConcluir ||
+        operacao.current !== null || selecaoEmCurso.current || confirmandoConclusao) return;
+    const vagas = 5 - fotosFechamento.length;
+    if (vagas <= 0) {
+      setErroInicio('Selecione no máximo 5 fotos por fechamento.');
+      return;
+    }
+    const sessao = sessaoTela.current;
+    selecaoEmCurso.current = true;
+    setSelecionandoFotos(true);
+    setErroInicio(null);
+    try {
+      if (camera && Platform.OS !== 'web') {
+        const permissao = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permissao.granted) throw new Error('Permita o acesso à câmera nas configurações do aparelho.');
+      }
+      const resultado = camera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 })
+        : await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: true, selectionLimit: vagas,
+          });
+      if (sessaoTela.current !== sessao || resultado.canceled) return;
+      const validas: ImagePicker.ImagePickerAsset[] = [];
+      const erros: string[] = [];
+      for (const foto of resultado.assets.slice(0, vagas)) {
+        const tipo = foto.mimeType?.toLowerCase();
+        if (tipo && !['image/jpeg', 'image/png', 'image/webp'].includes(tipo)) {
+          erros.push('Use fotos JPG, PNG ou WebP.');
+          continue;
+        }
+        if ((foto.fileSize ?? 0) > 5 * 1024 * 1024) {
+          erros.push('Cada foto deve ter até 5 MB.');
+          continue;
+        }
+        validas.push(foto);
+      }
+      setFotosFechamento(anteriores => {
+        const novas = [...anteriores];
+        for (const foto of validas) {
+          if (novas.length < 5 && !novas.some(f => f.uri === foto.uri)) novas.push(foto);
+        }
+        return novas;
+      });
+      if (erros.length) setErroInicio([...new Set(erros)].join(' '));
+    } catch (e) {
+      if (sessaoTela.current === sessao) setErroInicio(e instanceof Error ? e.message : 'Não foi possível selecionar a foto.');
+    } finally {
+      selecaoEmCurso.current = false;
+      if (sessaoTela.current === sessao) setSelecionandoFotos(false);
+    }
+  }
+
+  function solicitarConclusao() {
+    if (!ordem || ordem.status !== 'EmAndamento' || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
+    setSucesso(null);
+    setErroInicio(null);
+    if (!servicoExecutado.trim()) {
+      setErroInicio('Descreva o serviço executado antes de concluir a O.S.');
+      return;
+    }
+    setConfirmandoConclusao(true);
+  }
+
+  async function confirmarConclusao() {
+    if (!ordem || ordem.status !== 'EmAndamento' || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
+    const descricao = servicoExecutado.trim();
+    if (!descricao) {
+      setConfirmandoConclusao(false);
+      setErroInicio('Informe o serviço executado.');
+      return;
+    }
+    const ordemId = ordem.id;
+    const sessao = sessaoTela.current;
+    operacao.current = sessao;
+    setConfirmandoConclusao(false);
+    setConcluindo(true);
+    setErroInicio(null);
+    setSucesso(null);
+    try {
+      // Cada foto confirmada é removida da fila de pendências. Se algum
+      // envio falhar, a O.S. não é concluída e as restantes ficam na fila.
+      for (let i = 0; i < fotosFechamento.length; i++) {
+        if (sessaoTela.current !== sessao) return;
+        const foto = fotosFechamento[i];
+        setProgressoFotos(`Enviando foto ${i + 1} de ${fotosFechamento.length}...`);
+        try {
+          await enviarFotoOrdem(ordemId, foto);
+        } catch (e) {
+          const detalhe = e instanceof Error ? e.message : 'Falha no envio.';
+          throw new Error(`Foto ${i + 1}: ${detalhe} A O.S. não foi concluída. Confira a galeria e tente novamente.`);
+        }
+        if (sessaoTela.current !== sessao) return;
+        setFotosFechamento(anteriores => anteriores.filter(item => item !== foto));
+        setVersaoGaleria(v => v + 1);
+      }
+      if (sessaoTela.current !== sessao) return;
+      setProgressoFotos('Registrando conclusão...');
+      const resultado = await concluirOrdemServico(ordemId, descricao);
+      if (sessaoTela.current !== sessao) return;
+      setOrdem(anterior => anterior?.id === ordemId ? {
+        ...anterior,
+        status: resultado.status,
+        servicoExecutado: resultado.servicoExecutado,
+        tecnicoExecutorId: resultado.tecnicoExecutorId,
+        tecnicoExecutorNome: resultado.tecnicoExecutorNome,
+        dataConclusao: resultado.dataConclusao,
+        podeConcluir: resultado.podeConcluir,
+      } : anterior);
+      setServicoExecutado(resultado.servicoExecutado);
+      setSucesso(resultado.mensagem);
+    } catch (e) {
+      if (sessaoTela.current === sessao) {
+        setErroInicio(e instanceof Error ? e.message : 'Não foi possível concluir a O.S.');
+      }
+    } finally {
+      if (operacao.current === sessao) operacao.current = null;
+      if (sessaoTela.current === sessao) {
+        setConcluindo(false);
+        setProgressoFotos(null);
+      }
+    }
+  }
+
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
-          style={[styles.voltar, iniciando && styles.desabilitado]}
-          disabled={iniciando}
+          style={[styles.voltar, (iniciando || concluindo) && styles.desabilitado]}
+          disabled={iniciando || concluindo}
           accessibilityLabel="Voltar"
         >
           <Ionicons name="arrow-back" size={24} color="#fff" />
@@ -228,6 +383,89 @@ export default function OrdemDetalhesScreen() {
               </>
             )}
 
+            {/* CONCLUIR O.S. — apenas técnico ativo e ordem em andamento */}
+            {ordem.status === 'EmAndamento' && ordem.podeConcluir === true && (
+              <View style={styles.fechamento}>
+                <Text style={styles.confirmacaoTitulo}>Fechamento da O.S.</Text>
+                <Text style={styles.confirmacaoTexto}>Descreva o serviço realizado (obrigatório).</Text>
+                <TextInput
+                  style={styles.campoServico}
+                  value={servicoExecutado}
+                  onChangeText={setServicoExecutado}
+                  placeholder="Ex.: substituído conector e normalizado o sinal óptico..."
+                  placeholderTextColor="#64748b"
+                  multiline
+                  editable={!concluindo && !confirmandoConclusao && !selecionandoFotos}
+                  accessibilityLabel="Serviço executado"
+                />
+                <Text style={styles.fotosTitulo}>Anexar fotos do serviço</Text>
+                <Text style={styles.confirmacaoTexto}>Opcional. Até 5 fotos na seleção, de até 5 MB cada (JPG, PNG ou WebP).</Text>
+                <View style={styles.acoesFotos}>
+                  {Platform.OS !== 'web' && (
+                    <TouchableOpacity
+                      style={[styles.botaoFoto, (concluindo || confirmandoConclusao || selecionandoFotos || fotosFechamento.length >= 5) && styles.desabilitado]}
+                      disabled={concluindo || confirmandoConclusao || selecionandoFotos || fotosFechamento.length >= 5}
+                      onPress={() => void selecionarFotos(true)}>
+                      <Ionicons name="camera-outline" size={22} color={AZUL} />
+                      <Text style={styles.fotoBotaoTexto}>Câmera</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={[styles.botaoFoto, (concluindo || confirmandoConclusao || selecionandoFotos || fotosFechamento.length >= 5) && styles.desabilitado]}
+                    disabled={concluindo || confirmandoConclusao || selecionandoFotos || fotosFechamento.length >= 5}
+                    onPress={() => void selecionarFotos(false)}>
+                    <Ionicons name="images-outline" size={22} color={AZUL} />
+                    <Text style={styles.fotoBotaoTexto}>Galeria</Text>
+                  </TouchableOpacity>
+                </View>
+                {fotosFechamento.length > 0 && (
+                  <View style={styles.gradeFotos}>
+                    {fotosFechamento.map((foto, indice) => (
+                      <View key={`${foto.uri}-${indice}`} style={styles.fotoItem}>
+                        <Image source={{ uri: foto.uri }} style={styles.fotoMiniatura} />
+                        <TouchableOpacity
+                          accessibilityLabel={`Remover foto ${indice + 1}`}
+                          disabled={concluindo || confirmandoConclusao || selecionandoFotos}
+                          onPress={() => setFotosFechamento(anteriores => anteriores.filter(item => item !== foto))}
+                          style={[styles.removerFoto, (concluindo || confirmandoConclusao || selecionandoFotos) && styles.desabilitado]}>
+                          <Ionicons name="close-circle" size={24} color="#b91c1c" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <Text style={styles.confirmacaoTexto}>{fotosFechamento.length} foto(s) aguardando envio.</Text>
+                {progressoFotos && <Text style={styles.confirmacaoTexto} accessibilityLiveRegion="polite">{progressoFotos}</Text>}
+                {!confirmandoConclusao ? (
+                  <TouchableOpacity
+                    style={[styles.botaoIniciar, styles.botaoConcluir, concluindo && styles.desabilitado]}
+                    onPress={solicitarConclusao}
+                    disabled={concluindo || selecionandoFotos}
+                    accessibilityRole="button"
+                  >
+                    {concluindo ? <ActivityIndicator color="#fff" /> :
+                      <Ionicons name="checkmark-circle-outline" size={24} color="#fff" />}
+                    <Text style={styles.botaoTexto}>{concluindo ? 'Concluindo O.S...' : 'Concluir O.S.'}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.confirmacao}>
+                    <Text style={styles.confirmacaoTitulo}>Confirmar fechamento?</Text>
+                    <Text style={styles.confirmacaoTexto}>
+                      As fotos selecionadas serão enviadas primeiro. O serviço executado será registrado em seu nome e a ordem será concluída.
+                    </Text>
+                    <View style={styles.acoesConfirmacao}>
+                      <TouchableOpacity style={styles.botaoCancelar} onPress={() => setConfirmandoConclusao(false)}>
+                        <Text style={styles.cancelarTexto}>Cancelar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.botaoIniciar, styles.botaoConfirmar, styles.botaoConcluir]} onPress={() => void confirmarConclusao()}>
+                        <Text style={styles.botaoTexto}>Confirmar</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
             {sucesso && (
               <View style={[styles.mensagem, styles.mensagemSucesso]} accessibilityLiveRegion="polite">
                 <Ionicons name="checkmark-circle-outline" size={24} color="#15803d" />
@@ -239,9 +477,11 @@ export default function OrdemDetalhesScreen() {
                 <Ionicons name="alert-circle-outline" size={24} color="#dc2626" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.erroInicioTexto}>{erroInicio}</Text>
-                  <TouchableOpacity onPress={() => setTentativa(v => v + 1)} style={{ marginTop: 8 }}>
-                    <Text style={styles.atualizarTexto}>Atualizar ordem</Text>
-                  </TouchableOpacity>
+                  {ordem.status !== 'EmAndamento' && (
+                    <TouchableOpacity onPress={() => setTentativa(v => v + 1)} style={{ marginTop: 8 }}>
+                      <Text style={styles.atualizarTexto}>Atualizar ordem</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             )}
@@ -254,6 +494,9 @@ export default function OrdemDetalhesScreen() {
             <Campo titulo="Descrição" valor={ordem.descricao} />
             <Campo titulo="Prioridade" valor={ordem.prioridade} />
             <Campo titulo="Observações" valor={ordem.observacoes} />
+            {ordem.status === 'Concluida' || ordem.servicoExecutado ? (
+              <Campo titulo="Serviço executado" valor={ordem.servicoExecutado} />
+            ) : null}
           </View>
 
           {/* DATAS */}
@@ -267,12 +510,15 @@ export default function OrdemDetalhesScreen() {
           <View style={styles.card}>
             <Text style={styles.secao}>Responsáveis</Text>
             <Campo titulo="Técnico responsável (ID)" valor={ordem.tecnicoResponsavelId} />
+            {(ordem.status === 'Concluida' || ordem.tecnicoExecutorId != null) && (
+              <Campo titulo="Técnico executor" valor={ordem.tecnicoExecutorNome || ordem.tecnicoExecutorId} />
+            )}
             <Campo titulo="Operador (ID)" valor={ordem.operadorId} />
             <Campo titulo="Projetista (ID)" valor={ordem.projetistaId} />
           </View>
 
           {/* EVIDÊNCIAS FOTOGRÁFICAS — componente original, sem alterações */}
-          <GaleriaFotos ordemServicoId={ordem.id} />
+          <GaleriaFotos key={`${ordem.id}-${versaoGaleria}`} ordemServicoId={ordem.id} />
         </ScrollView>
       ) : (
         <View style={styles.centro}>
@@ -319,4 +565,15 @@ const styles = StyleSheet.create({
   mensagemErro: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
   erroInicioTexto: { color: '#b91c1c', lineHeight: 20 },
   atualizarTexto: { color: AZUL, fontWeight: 'bold' },
+  fechamento: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderColor: '#e2e8f0' },
+  campoServico: { minHeight: 110, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 12, backgroundColor: '#fff', color: '#0f172a', fontSize: 15, textAlignVertical: 'top' },
+  botaoConcluir: { backgroundColor: '#15803d' },
+  fotosTitulo: { color: AZUL, fontSize: 15, fontWeight: 'bold', marginTop: 18 },
+  acoesFotos: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  botaoFoto: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#bfdbfe', backgroundColor: '#eff6ff' },
+  fotoBotaoTexto: { color: AZUL, fontWeight: 'bold' },
+  gradeFotos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  fotoItem: { position: 'relative', width: 78, height: 78 },
+  fotoMiniatura: { width: 78, height: 78, borderRadius: 8, backgroundColor: '#e2e8f0' },
+  removerFoto: { position: 'absolute', top: 0, right: 0, backgroundColor: '#fff', borderRadius: 16 },
 });
