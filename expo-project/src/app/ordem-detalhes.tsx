@@ -21,6 +21,7 @@ import {
   buscarOrdemPorId,
   iniciarOrdemServico,
   concluirOrdemServico,
+  editarOrdemConcluida,
   enviarFotoOrdem,
   type OrdemServico,
 } from '../services/ordensServico';
@@ -89,6 +90,14 @@ export default function OrdemDetalhesScreen() {
   const [versaoGaleria, setVersaoGaleria] = useState(0);
   const selecaoEmCurso = useRef(false);
 
+  // Edição da O.S. concluída (técnico executor, até 24h após concluir).
+  const [editando, setEditando] = useState(false);
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
+  const [servicoEdicao, setServicoEdicao] = useState('');
+  const [redeEdicao, setRedeEdicao] = useState('');
+  const [caixaEdicao, setCaixaEdicao] = useState('');
+  const [erroEdicao, setErroEdicao] = useState<string | null>(null);
+
   // Evita envios duplicados e respostas de uma tela que já perdeu o foco.
   const sessaoTela = useRef(0);
   const operacao = useRef<number | null>(null);
@@ -113,6 +122,9 @@ export default function OrdemDetalhesScreen() {
         setFotosFechamento([]);
         setProgressoFotos(null);
         setSelecionandoFotos(false);
+        setEditando(false);
+        setSalvandoEdicao(false);
+        setErroEdicao(null);
 
         try {
           const numero = Number(id);
@@ -228,6 +240,52 @@ export default function OrdemDetalhesScreen() {
     } finally {
       selecaoEmCurso.current = false;
       if (sessaoTela.current === sessao) setSelecionandoFotos(false);
+    }
+  }
+
+  function abrirEdicao() {
+    if (!ordem?.podeEditar) return;
+    setServicoEdicao(ordem.servicoExecutado ?? '');
+    setRedeEdicao(ordem.rede ?? '');
+    setCaixaEdicao(ordem.caixa ?? '');
+    setErroEdicao(null);
+    setSucesso(null);
+    setEditando(true);
+  }
+
+  async function salvarEdicao() {
+    if (!ordem?.podeEditar || operacao.current !== null) return;
+    const servico = servicoEdicao.trim();
+    if (!servico) {
+      setErroEdicao('Informe o serviço executado.');
+      return;
+    }
+    const ordemId = ordem.id;
+    const sessao = sessaoTela.current;
+    operacao.current = sessao;
+    setSalvandoEdicao(true);
+    setErroEdicao(null);
+    try {
+      const resultado = await editarOrdemConcluida(ordemId, {
+        servicoExecutado: servico,
+        rede: redeEdicao.trim() || null,
+        caixa: caixaEdicao.trim() || null,
+      });
+      if (sessaoTela.current !== sessao) return;
+      setOrdem(anterior => anterior?.id === ordemId ? {
+        ...anterior,
+        servicoExecutado: resultado.servicoExecutado,
+        rede: resultado.rede,
+        caixa: resultado.caixa,
+      } : anterior);
+      setEditando(false);
+      setSucesso(resultado.mensagem);
+    } catch (e) {
+      if (sessaoTela.current !== sessao) return;
+      setErroEdicao(e instanceof Error ? e.message : 'Não foi possível salvar a edição.');
+    } finally {
+      if (operacao.current === sessao) operacao.current = null;
+      if (sessaoTela.current === sessao) setSalvandoEdicao(false);
     }
   }
 
@@ -383,6 +441,72 @@ export default function OrdemDetalhesScreen() {
                   </View>
                 )}
               </>
+            )}
+
+            {/* EDITAR O.S. CONCLUÍDA — técnico que concluiu, até 24h depois */}
+            {ordem.status === 'Concluida' && ordem.podeEditar === true && (
+              <View style={styles.fechamento}>
+                <Text style={styles.confirmacaoTitulo}>Editar O.S. concluída</Text>
+                <Text style={styles.confirmacaoTexto}>
+                  Você pode editar o serviço executado, a rede e a caixa até {formatarData(ordem.prazoEdicao ?? null)}.
+                </Text>
+                {!editando ? (
+                  <TouchableOpacity
+                    style={styles.botaoIniciar}
+                    onPress={abrirEdicao}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="create-outline" size={22} color="#fff" />
+                    <Text style={styles.botaoTexto}>Editar O.S.</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View>
+                    <Text style={styles.fotosTitulo}>Serviço executado</Text>
+                    <TextInput
+                      style={styles.campoServico}
+                      value={servicoEdicao}
+                      onChangeText={setServicoEdicao}
+                      multiline
+                      editable={!salvandoEdicao}
+                      accessibilityLabel="Serviço executado"
+                    />
+                    <Text style={styles.fotosTitulo}>Rede</Text>
+                    <TextInput
+                      style={styles.campoTexto}
+                      value={redeEdicao}
+                      onChangeText={setRedeEdicao}
+                      maxLength={100}
+                      editable={!salvandoEdicao}
+                      accessibilityLabel="Rede"
+                    />
+                    <Text style={styles.fotosTitulo}>Caixa</Text>
+                    <TextInput
+                      style={styles.campoTexto}
+                      value={caixaEdicao}
+                      onChangeText={setCaixaEdicao}
+                      maxLength={50}
+                      editable={!salvandoEdicao}
+                      accessibilityLabel="Caixa"
+                    />
+                    {erroEdicao && <Text style={[styles.erroInicioTexto, { marginTop: 12 }]}>{erroEdicao}</Text>}
+                    <View style={styles.acoesConfirmacao}>
+                      <TouchableOpacity
+                        style={styles.botaoCancelar}
+                        disabled={salvandoEdicao}
+                        onPress={() => { setEditando(false); setErroEdicao(null); }}>
+                        <Text style={styles.cancelarTexto}>Cancelar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.botaoIniciar, styles.botaoConfirmar, salvandoEdicao && styles.desabilitado]}
+                        disabled={salvandoEdicao}
+                        onPress={() => void salvarEdicao()}>
+                        {salvandoEdicao ? <ActivityIndicator color="#fff" /> :
+                          <Text style={styles.botaoTexto}>Salvar</Text>}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </View>
             )}
 
             {/* CONCLUIR O.S. — apenas técnico ativo e ordem em andamento ou pendente */}
@@ -575,6 +699,7 @@ const styles = StyleSheet.create({
   fechamento: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderColor: '#e2e8f0' },
   campoServico: { minHeight: 110, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 12, backgroundColor: '#fff', color: '#0f172a', fontSize: 15, textAlignVertical: 'top' },
   botaoConcluir: { backgroundColor: '#15803d' },
+  campoTexto: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 8, backgroundColor: '#fff', color: '#0f172a', fontSize: 15 },
   fotosTitulo: { color: AZUL, fontSize: 15, fontWeight: 'bold', marginTop: 18 },
   acoesFotos: { flexDirection: 'row', gap: 10, marginTop: 12 },
   botaoFoto: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#bfdbfe', backgroundColor: '#eff6ff' },

@@ -36,6 +36,9 @@ export type OrdemServico = {
   // Pendência marcada pelo projetista (status 'Pendente')
   observacaoPendencia?: string | null;
   dataPendencia?: string | null;
+  // Técnico que concluiu pode editar até prazoEdicao (24h após concluir)
+  podeEditar?: boolean;
+  prazoEdicao?: string | null;
   servicoExecutado?: string | null;
   tecnicoExecutorId?: number | null;
   tecnicoExecutorNome?: string | null;
@@ -302,6 +305,46 @@ export async function concluirOrdemServico(
       typeof resultado.dataConclusao !== 'string' ||
       Number.isNaN(Date.parse(resultado.dataConclusao)) || resultado.podeConcluir !== false) {
     throw new Error('A API não confirmou o fechamento. Atualize a ordem antes de tentar novamente.');
+  }
+  return resultado;
+}
+
+// ==========================================
+// PATCH - EDITAR O.S. CONCLUÍDA (até 24h)
+// ==========================================
+// Endpoint: PATCH /api/ordensservico/{id}/editar
+// Só o técnico que concluiu, até 24h após a conclusão.
+// ==========================================
+export type EdicaoConclusao = {
+  servicoExecutado: string;
+  rede: string | null;
+  caixa: string | null;
+};
+
+export type ResultadoEdicao = EdicaoConclusao & {
+  mensagem: string;
+  id: number;
+  prazoEdicao: string | null;
+};
+
+export async function editarOrdemConcluida(
+  id: number,
+  dados: EdicaoConclusao
+): Promise<ResultadoEdicao> {
+  validarId(id);
+  if (!dados.servicoExecutado.trim()) throw new Error('Informe o serviço executado.');
+
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/editar`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify(dados),
+  });
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || resultado.id !== id || typeof resultado.mensagem !== 'string' ||
+      typeof resultado.servicoExecutado !== 'string') {
+    throw new Error('A API não confirmou a edição. Atualize a ordem.');
   }
   return resultado;
 }
