@@ -1,0 +1,4 @@
+Fontes do mapa (glifos SDF para o MapLibre), faixas Unicode 0-255, 256-511 e 8192-8447.
+Origem: pacote npm smp-noto-glyphs 2.0.0 (MIT), gerado a partir das fontes Noto Sans
+(SIL Open Font License 1.1, https://openfontlicense.org/).
+Os arquivos .bin são os .pbf descompactados; a extensão .bin é servida pelo ASP.NET sem configuração extra.

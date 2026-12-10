@@ -283,6 +283,36 @@ export default function HomeScreen() {
 
         <TouchableOpacity
           style={styles.acao}
+          onPress={() => router.push('/mapa')}
+          activeOpacity={0.8}
+        >
+          <View style={styles.acaoIcone}>
+            <Ionicons
+              name="map-outline"
+              size={26}
+              color={AZUL}
+            />
+          </View>
+
+          <View style={styles.acaoTexto}>
+            <Text style={styles.acaoTitulo}>
+              Mapa
+            </Text>
+
+            <Text style={styles.acaoDescricao}>
+              Ruas e bairros de Taquara, Parobé e Igrejinha
+            </Text>
+          </View>
+
+          <Ionicons
+            name="chevron-forward"
+            size={20}
+            color="#94a3b8"
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.acao}
           onPress={() => router.push('/notificacoes')}
           activeOpacity={0.8}
         >
