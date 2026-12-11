@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -60,7 +60,7 @@ export default function MapaScreen() {
   }, [js]);
 
   const aoReceber = useCallback((evento: WebViewMessageEvent) => {
-    let msg: { tipo?: string; id?: number; mensagem?: string };
+    let msg: { tipo?: string; id?: number; mensagem?: string; url?: string };
     try {
       msg = JSON.parse(evento.nativeEvent.data);
     } catch {
@@ -69,8 +69,13 @@ export default function MapaScreen() {
     if (msg.tipo === 'pronto') void iniciar();
     else if (msg.tipo === 'carregarCidade' && typeof msg.id === 'number') void enviarCidade(msg.id);
     else if (msg.tipo === 'carregarCaixas') void enviarCaixas();
+    else if (msg.tipo === 'abrirLink' && typeof msg.url === 'string'
+      && msg.url.startsWith('https://www.google.com/maps/')) {
+      // "Como chegar": abre o Google Maps do celular na coordenada da caixa.
+      void Linking.openURL(msg.url).catch(() => js(`window.mostrarAviso('Não foi possível abrir o Google Maps.', 4)`));
+    }
     else if (msg.tipo === 'erro') console.warn('Mapa:', msg.mensagem);
-  }, [iniciar, enviarCidade, enviarCaixas]);
+  }, [iniciar, enviarCidade, enviarCaixas, js]);
 
   return (
     <View style={styles.container}>
