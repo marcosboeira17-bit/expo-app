@@ -186,6 +186,9 @@
     raiz.innerHTML = '';
 
     var divMapa = el('div', 'mr-mapa');
+    // Estilo direto no elemento: o CSS do MapLibre (.maplibregl-map { position: relative })
+    // pode carregar depois e deixar o mapa com altura zero.
+    divMapa.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;';
     var topo = el('div', 'mr-topo');
     var barraCidades = el('div', 'mr-cidades');
     var busca = el('div', 'mr-busca');
