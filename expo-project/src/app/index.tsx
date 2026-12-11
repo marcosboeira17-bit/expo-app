@@ -1,5 +1,5 @@
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   View,
@@ -19,7 +19,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
-import { salvarToken } from '../services/auth';
+import {
+  salvarToken,
+  obterToken,
+  removerToken,
+  buscarPerfilUsuario,
+  SessaoInvalidaError,
+} from '../services/auth';
 
 // ==========================================
 // CONFIGURAÇÃO DA API
@@ -77,6 +83,46 @@ export default function LoginScreen() {
 
   // Impede múltiplas requisições simultâneas
   const loginEmAndamento = useRef(false);
+
+  // Enquanto confere se já existe um login salvo no aparelho
+  const [verificandoSessao, setVerificandoSessao] =
+    useState(true);
+
+  // ==========================================
+  // LOGIN SALVO: ENTRA DIRETO SE O TOKEN AINDA VALE
+  // ==========================================
+
+  useEffect(() => {
+    let ativo = true;
+
+    async function verificarSessao() {
+      try {
+        const token = await obterToken();
+        if (!token) return;
+
+        // Confere na API se o token ainda é válido
+        // e se o usuário continua ativo.
+        await buscarPerfilUsuario();
+        if (ativo) router.replace('/home');
+      } catch (erro) {
+        if (erro instanceof SessaoInvalidaError) {
+          // Token vencido ou usuário desativado: pede login de novo.
+          await removerToken().catch(() => undefined);
+        } else if (ativo) {
+          // Sem internet ou servidor fora do ar: mantém o login salvo
+          // e abre a home, que mostra o erro de conexão.
+          router.replace('/home');
+        }
+      } finally {
+        if (ativo) setVerificandoSessao(false);
+      }
+    }
+
+    void verificarSessao();
+    return () => {
+      ativo = false;
+    };
+  }, [router]);
 
   // ==========================================
   // FUNÇÃO DE LOGIN
@@ -216,6 +262,14 @@ export default function LoginScreen() {
   // ==========================================
   // INTERFACE DO LOGIN
   // ==========================================
+
+  if (verificandoSessao) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#0d47a1" />
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
