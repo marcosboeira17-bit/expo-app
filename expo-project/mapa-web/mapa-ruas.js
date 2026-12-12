@@ -273,7 +273,7 @@
     }
 
     // ===== Caixas de fibra (CTO, FTTB, torres) =====
-    var CORES_CAIXA = ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', '#3ecf8e'];
+    var CORES_CAIXA = ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', 'CEO', '#4fb3f6', '#3ecf8e'];
     var caixasVisiveis = true;
     var indiceCaixas = [];
 
@@ -342,7 +342,7 @@
             var p = f.properties || {};
             return {
               tipo: 'c', nome: p.nome, props: p, coord: f.geometry.coordinates,
-              textoBusca: normalizar([p.nome, p.rede, p.tipo].join(' '))
+              textoBusca: normalizar([p.nome, p.rede, p.tipo, p.descricao, p.poste ? 'poste ' + p.poste : ''].join(' '))
             };
           });
           desenharCidades();
@@ -371,14 +371,24 @@
       else window.open(url, '_blank', 'noopener');
     }
 
+    // Evita "CAIXA - CAIXA PL 1-12": nomes do MK já começam com CAIXA/CEO/CTO.
+    function tituloCaixa(p, separador) {
+      if (/^\s*(caixa|ceo|cto|torre)\b/i.test(p.nome)) return p.nome;
+      return (p.tipo === 'Torre' ? 'Torre' : 'Caixa') + separador + p.nome;
+    }
+
     function cartaoCaixa(p, coord) {
       var linhas = ['Tipo: ' + p.tipo];
       if (p.portasTotal != null) {
         linhas.push('Portas: ' + (p.portasLivres != null ? p.portasLivres + ' disponíveis de ' : '') + p.portasTotal);
       }
+      if (p.descricao) linhas.push('Descrição: ' + p.descricao);
       if (p.rede) linhas.push('Rede: ' + p.rede);
       if (p.olt) linhas.push('OLT: ' + p.olt);
-      if (p.cidade) linhas.push('Cidade: ' + p.cidade);
+      var endereco = [p.rua, p.bairro, p.cidade].filter(Boolean).join(', ');
+      if (endereco) linhas.push((p.rua ? 'Endereço: ' : 'Cidade: ') + endereco);
+      if (p.fabricante) linhas.push('Fabricante: ' + p.fabricante);
+      if (p.poste) linhas.push('Poste: ' + p.poste);
       var botoes = [];
       if (coord) {
         var lat = coord[1].toFixed(6), lon = coord[0].toFixed(6);
@@ -388,7 +398,7 @@
           acao: function () { abrirLink('https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon); }
         });
       }
-      abrirCartao({ titulo: (p.tipo === 'Torre' ? 'TORRE - ' : 'CAIXA - ') + p.nome, linhas: linhas, botoes: botoes });
+      abrirCartao({ titulo: tituloCaixa(p, ' - '), linhas: linhas, botoes: botoes });
       destacarCaixa(p.id);
     }
 
@@ -591,8 +601,8 @@
       achados.forEach(function (it) {
         var linha = el('div', 'mr-resultado');
         if (it.tipo === 'c') {
-          linha.appendChild(el('b', null, (it.props.tipo === 'Torre' ? 'Torre ' : 'Caixa ') + it.nome));
-          linha.appendChild(el('small', null, [it.props.tipo, it.props.rede ? 'Rede ' + it.props.rede : null, it.props.cidade]
+          linha.appendChild(el('b', null, tituloCaixa(it.props, ' ')));
+          linha.appendChild(el('small', null, [it.props.tipo, it.props.rede ? 'Rede ' + it.props.rede : null, it.props.bairro, it.props.cidade]
             .filter(Boolean).join(' · ')));
         } else {
           linha.appendChild(el('b', null, (it.tipo === 'b' ? 'Bairro ' : '') + it.nome));
