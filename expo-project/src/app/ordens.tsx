@@ -1,5 +1,5 @@
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -29,6 +29,11 @@ const FILTROS: { valor: Filtro; titulo: string }[] = [
   { valor: 'Pendente', titulo: 'Pendentes' },
   { valor: 'Concluida', titulo: 'Concluídas' },
 ];
+
+function filtroValido(valor?: string | string[]): Filtro {
+  const v = Array.isArray(valor) ? valor[0] : valor;
+  return FILTROS.some((f) => f.valor === v) ? (v as Filtro) : 'Todas';
+}
 
 function nomeStatus(status: string) {
   switch (status) {
@@ -55,7 +60,13 @@ export default function OrdensScreen() {
 
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
   const [pesquisa, setPesquisa] = useState('');
-  const [filtro, setFiltro] = useState<Filtro>('Todas');
+  const { filtro: filtroInicial } = useLocalSearchParams<{ filtro?: string }>();
+  const [filtro, setFiltro] = useState<Filtro>(filtroValido(filtroInicial));
+
+  // Ao chegar pelo cartão da Visão geral, já abre no status do cartão.
+  useEffect(() => {
+    if (filtroInicial) setFiltro(filtroValido(filtroInicial));
+  }, [filtroInicial]);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
