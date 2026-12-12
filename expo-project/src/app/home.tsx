@@ -18,6 +18,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarResumo, ResumoDashboard } from '../services/dashboard';
 import { removerToken, sincronizarNotificacoes } from '../services/auth';
+import { contarNaoLidas } from '../services/historicoNotificacoes';
 
 const AZUL = '#0d47a1';
 
@@ -59,6 +60,7 @@ export default function HomeScreen() {
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [naoLidas, setNaoLidas] = useState(0);
 
   const carregarResumo = useCallback(async (atualizacao = false) => {
     if (atualizacao) setAtualizando(true);
@@ -78,6 +80,8 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void carregarResumo();
+    // Número de O.S. destinadas a mim ainda não vistas.
+    void contarNaoLidas().then(setNaoLidas).catch(() => setNaoLidas(0));
     if (Platform.OS === 'android') {
       void sincronizarNotificacoes().catch(() => {
         console.warn('Não foi possível registrar as notificações. Tente pela tela Notificações.');
@@ -325,12 +329,21 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.acaoTexto}>
-            <Text style={styles.acaoTitulo}>
-              Notificações
-            </Text>
+            <View style={styles.tituloComContador}>
+              <Text style={styles.acaoTitulo}>
+                Notificações
+              </Text>
+              {naoLidas > 0 && (
+                <View style={styles.contador}>
+                  <Text style={styles.contadorTexto}>
+                    {naoLidas > 99 ? '99+' : naoLidas}
+                  </Text>
+                </View>
+              )}
+            </View>
 
             <Text style={styles.acaoDescricao}>
-              Atualizações e avisos do sistema
+              O.S. destinadas a você e OS novas
             </Text>
           </View>
 
@@ -612,5 +625,23 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 5,
     textAlign: 'center',
+  },
+  tituloComContador: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  contador: {
+    backgroundColor: '#dc3545',
+    borderRadius: 10,
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    alignItems: 'center',
+  },
+  contadorTexto: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
 });

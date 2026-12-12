@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -19,6 +19,27 @@ export default function RootLayout() {
       .catch(() => {
         console.warn('Não foi possível configurar o canal de notificações.');
       });
+  }, []);
+
+  // Tocar no aviso de O.S. abre a ordem no app.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let assinatura: { remove: () => void } | null = null;
+    let cancelado = false;
+
+    void import('expo-notifications').then((Notifications) => {
+      if (cancelado) return;
+      const abrir = (resposta: { notification: { request: { content: { data?: Record<string, unknown> | null } } } } | null) => {
+        const dados = resposta?.notification.request.content.data;
+        const id = Number(dados?.ordemServicoId);
+        if (dados?.tipo === 'nova-os' && Number.isInteger(id) && id > 0) {
+          router.push({ pathname: '/ordem-detalhes', params: { id: String(id) } });
+        }
+      };
+      assinatura = Notifications.addNotificationResponseReceivedListener(abrir);
+    }).catch(() => undefined);
+
+    return () => { cancelado = true; assinatura?.remove(); };
   }, []);
 
   return (

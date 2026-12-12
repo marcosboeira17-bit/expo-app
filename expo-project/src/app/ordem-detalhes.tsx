@@ -25,6 +25,7 @@ import {
   enviarFotoOrdem,
   type OrdemServico,
 } from '../services/ordensServico';
+import { marcarLidasDaOrdem } from '../services/historicoNotificacoes';
 
 const AZUL = '#0d47a1';
 
@@ -132,6 +133,8 @@ export default function OrdemDetalhesScreen() {
             throw new Error('Número da ordem inválido.');
           }
           const dados = await buscarOrdemPorId(numero);
+          // Abriu a O.S.: o aviso dela sai dos não lidos (falha aqui não atrapalha).
+          void marcarLidasDaOrdem(numero).catch(() => undefined);
           if (ativo) {
             setOrdem(dados);
             setServicoExecutado(dados.servicoExecutado ?? '');
