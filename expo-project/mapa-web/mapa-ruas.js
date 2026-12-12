@@ -45,14 +45,11 @@
       '.mr-cidades{display:flex;gap:6px;overflow-x:auto;pointer-events:auto}',
       '.mr-cidade{border:0;border-radius:18px;padding:6px 14px;background:#fff;color:#0b2559;font-weight:600;font-size:14px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer}',
       '.mr-cidade.ativa{background:' + CORES.destaque + ';color:#0b2033}',
-      '.mr-busca{pointer-events:auto;position:relative;max-width:460px}',
-      '.mr-abas{display:inline-flex;background:#fff;border-radius:12px;padding:3px;margin-bottom:6px;box-shadow:0 2px 6px rgba(0,0,0,.3)}',
-      '.mr-aba{border:0;background:none;border-radius:9px;padding:6px 12px;font-size:14px;font-weight:600;color:#0b2559;cursor:pointer}',
-      '.mr-aba.ativa{background:#0b2559;color:#fff}',
+      '.mr-busca{pointer-events:auto;position:relative;max-width:300px}',
       '.mr-contagem{padding:7px 14px;font-size:12px;color:#6b7488;background:#f6f8fb}',
       '.mr-botoes{display:flex;gap:8px}',
       '.mr-botao.secundario{background:#1f6fd1}',
-      '.mr-busca input{width:100%;box-sizing:border-box;border:0;border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.3);outline:none}',
+      '.mr-busca input{width:100%;box-sizing:border-box;border:0;border-radius:10px;padding:7px 12px;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.3);outline:none}',
       '.mr-resultados{position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border-radius:12px;max-height:50vh;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.35);display:none}',
       '.mr-resultados.aberto{display:block}',
       '.mr-resultado{padding:9px 14px;border-bottom:1px solid #eef0f4;cursor:pointer}',
@@ -194,22 +191,10 @@
     var busca = el('div', 'mr-busca');
     var campo = el('input');
     campo.type = 'search';
-    campo.placeholder = 'Pesquisar rua ou bairro';
+    campo.placeholder = 'Pesquisar rua, bairro ou caixa';
     campo.setAttribute('autocomplete', 'off');
     var listaResultados = el('div', 'mr-resultados');
 
-    // Abas da pesquisa: ruas e bairros, ou caixas.
-    var modoBusca = 'ruas';
-    var abas = el('div', 'mr-abas');
-    var abaRuas = el('button', 'mr-aba ativa', 'Ruas e bairros');
-    var abaCaixas = el('button', 'mr-aba', 'Buscar caixa');
-    abaRuas.type = abaCaixas.type = 'button';
-    abaRuas.onclick = function () { trocarModo('ruas'); };
-    abaCaixas.onclick = function () { trocarModo('caixas'); };
-    abas.appendChild(abaRuas);
-    abas.appendChild(abaCaixas);
-    abas.style.display = 'none';
-    busca.appendChild(abas);
     busca.appendChild(campo);
     busca.appendChild(listaResultados);
     topo.appendChild(barraCidades);
@@ -274,10 +259,17 @@
     mapa.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     if (opcoes.localizacao && navigator.geolocation) {
-      mapa.addControl(new maplibregl.GeolocateControl({
-        positionOptions: { enableHighAccuracy: true },
-        trackUserLocation: true
-      }), 'bottom-right');
+      // Localizador: mostra no mapa onde a pessoa (técnico) está agora.
+      var localizador = new maplibregl.GeolocateControl({
+        positionOptions: { enableHighAccuracy: true, timeout: 15000 },
+        trackUserLocation: true,
+        showAccuracyCircle: true,
+        fitBoundsOptions: { maxZoom: 17 }
+      });
+      mapa.addControl(localizador, 'bottom-right');
+      localizador.on('error', function () {
+        mostrarAviso('Não foi possível pegar sua localização. Confira se o GPS está ligado e se o app/navegador tem permissão.', 7);
+      });
     }
 
     // ===== Caixas de fibra (CTO, FTTB, torres) =====
@@ -354,10 +346,6 @@
             };
           });
           desenharCidades();
-          if (indiceCaixas.length) {
-            abas.style.display = 'inline-flex';
-            if (!cidades.length) trocarModo('caixas');
-          }
         })
         .catch(function (erro) {
           mostrarAviso('Não foi possível carregar as caixas: ' + (erro && erro.message ? erro.message : erro), 6);
@@ -370,16 +358,6 @@
         if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', caixasVisiveis ? 'visible' : 'none');
       });
       desenharCidades();
-    }
-
-    function trocarModo(modo) {
-      modoBusca = modo;
-      abaRuas.classList.toggle('ativa', modo === 'ruas');
-      abaCaixas.classList.toggle('ativa', modo === 'caixas');
-      campo.placeholder = modo === 'caixas' ? 'Nome da caixa (ex.: IN1-12)' : 'Pesquisar rua ou bairro';
-      campo.value = '';
-      listaResultados.classList.remove('aberto');
-      campo.focus();
     }
 
     function destacarCaixa(id) {
@@ -594,27 +572,20 @@
       var confere = function (it) {
         return termos.every(function (t) { return it.textoBusca.indexOf(t) >= 0; });
       };
-      var achados;
-      if (modoBusca === 'caixas') {
-        var inicio = normalizar(campo.value).replace(/\s+/g, '');
-        var todas = indiceCaixas.filter(confere);
-        // Primeiro as que começam com o que foi digitado.
-        todas.sort(function (a, b) {
-          var pa = normalizar(a.nome).replace(/\s+/g, '').indexOf(inicio) === 0 ? 0 : 1;
-          var pb = normalizar(b.nome).replace(/\s+/g, '').indexOf(inicio) === 0 ? 0 : 1;
-          return pa - pb || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true });
-        });
-        listaResultados.appendChild(el('div', 'mr-contagem',
-          todas.length === 1 ? '1 caixa encontrada' : todas.length + ' caixas encontradas' + (todas.length > 50 ? ' (mostrando 50)' : '')));
-        achados = todas.slice(0, 50);
-      } else {
-        achados = indiceBusca.filter(confere).slice(0, 40);
-      }
+      // Pesquisa livre: caixas, ruas e bairros juntos.
+      // Primeiro o que começa com o texto digitado (ex.: "IN1-1" acha a caixa IN1-1 no topo).
+      var inicio = normalizar(campo.value).replace(/\s+/g, '');
+      var comeca = function (it) { return normalizar(it.nome).replace(/\s+/g, '').indexOf(inicio) === 0 ? 0 : 1; };
+      var caixasAchadas = indiceCaixas.filter(confere);
+      caixasAchadas.sort(function (a, b) {
+        return comeca(a) - comeca(b) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true });
+      });
+      var ruasAchadas = indiceBusca.filter(confere);
+      var achados = caixasAchadas.slice(0, 25).concat(ruasAchadas.slice(0, 30));
+      achados.sort(function (a, b) { return comeca(a) - comeca(b); }); // estável: mantém a ordem do grupo
 
       if (!achados.length) {
-        listaResultados.appendChild(el('div', 'mr-resultado', modoBusca === 'caixas'
-          ? 'Nenhuma caixa com esse nome'
-          : 'Nada encontrado' + (cidadeAtual ? ' em ' + cidadeAtual.nome : '')));
+        listaResultados.appendChild(el('div', 'mr-resultado', 'Nada encontrado' + (cidadeAtual ? ' em ' + cidadeAtual.nome : '')));
       }
 
       achados.forEach(function (it) {

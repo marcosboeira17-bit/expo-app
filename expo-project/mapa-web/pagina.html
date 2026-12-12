@@ -35,6 +35,56 @@
     });
   }
 
+  // ===== Localização pelo GPS do app =====
+  // O navigator.geolocation do WebView não é confiável numa página local,
+  // então a posição vem do app (expo-location) por mensagens.
+  var geoChamadas = {};
+  var geoSeq = 0;
+  var geoApp = {
+    getCurrentPosition: function (ok, erro) {
+      var id = ++geoSeq;
+      geoChamadas[id] = { ok: ok, erro: erro, unico: true };
+      enviar({ tipo: 'geoIniciar', id: id, unico: true });
+    },
+    watchPosition: function (ok, erro) {
+      var id = ++geoSeq;
+      geoChamadas[id] = { ok: ok, erro: erro, unico: false };
+      enviar({ tipo: 'geoIniciar', id: id, unico: false });
+      return id;
+    },
+    clearWatch: function (id) {
+      delete geoChamadas[id];
+      enviar({ tipo: 'geoParar', id: id });
+    }
+  };
+  try { Object.defineProperty(navigator, 'geolocation', { value: geoApp, configurable: true }); } catch (e) { }
+  if (navigator.permissions && navigator.permissions.query) {
+    var consultaOriginal = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = function (d) {
+      if (d && d.name === 'geolocation') {
+        return Promise.resolve({ state: 'granted', onchange: null, addEventListener: function () { }, removeEventListener: function () { } });
+      }
+      return consultaOriginal(d);
+    };
+  }
+
+  window.receberPosicao = function (id, lat, lon, precisao) {
+    var c = geoChamadas[id];
+    if (!c) return;
+    if (c.unico) delete geoChamadas[id];
+    c.ok({
+      coords: { latitude: lat, longitude: lon, accuracy: precisao || 20, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+      timestamp: Date.now()
+    });
+  };
+
+  window.erroPosicao = function (id, codigo, mensagem) {
+    var c = geoChamadas[id];
+    if (!c) return;
+    delete geoChamadas[id];
+    if (c.erro) c.erro({ code: codigo, message: mensagem, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+  };
+
   var esperaCaixas = null;
 
   function carregarCaixas() {
@@ -66,7 +116,7 @@
       abrirLink: function (url) { enviar({ tipo: 'abrirLink', url: url }); },
       carregarFonte: carregarFonte,
       podeEditar: false,
-      localizacao: false,
+      localizacao: true,
       textoSemCidades: 'O mapa ainda não foi importado. Peça ao administrador para importar as ruas no sistema web.'
     });
     if (aviso) api.mostrarAviso(aviso, 6);

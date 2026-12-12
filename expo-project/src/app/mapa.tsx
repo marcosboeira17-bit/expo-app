@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import * as Location from 'expo-location';
 
 import { MAPA_HTML } from '../mapa/mapaHtml.generated';
 import { listarCidades, obterCaixas, obterRuasCidade, type CidadeMapa } from '../services/mapa';
@@ -59,8 +60,51 @@ export default function MapaScreen() {
     }
   }, [js]);
 
+  // ===== Localização (GPS) para o botão "minha localização" do mapa =====
+  const assinaturasGps = useRef(new Map<number, Location.LocationSubscription>());
+
+  useEffect(() => {
+    const assinaturas = assinaturasGps.current;
+    return () => {
+      assinaturas.forEach((a) => a.remove());
+      assinaturas.clear();
+    };
+  }, []);
+
+  const iniciarGps = useCallback(async (id: number, unico: boolean) => {
+    const enviarPosicao = (l: Location.LocationObject) =>
+      js(`window.receberPosicao(${id}, ${l.coords.latitude}, ${l.coords.longitude}, ${l.coords.accuracy ?? 20})`);
+    const enviarErro = (codigo: number, mensagem: string) =>
+      js(`window.erroPosicao(${id}, ${codigo}, ${JSON.stringify(mensagem)})`);
+
+    try {
+      const permissao = await Location.requestForegroundPermissionsAsync();
+      if (permissao.status !== 'granted') {
+        enviarErro(1, 'Permissão de localização negada.');
+        return;
+      }
+      if (unico) {
+        enviarPosicao(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+        return;
+      }
+      const assinatura = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 3 },
+        enviarPosicao,
+        (motivo) => enviarErro(2, String(motivo)),
+      );
+      assinaturasGps.current.set(id, assinatura);
+    } catch (e) {
+      enviarErro(2, e instanceof Error ? e.message : 'GPS indisponível.');
+    }
+  }, [js]);
+
+  const pararGps = useCallback((id: number) => {
+    assinaturasGps.current.get(id)?.remove();
+    assinaturasGps.current.delete(id);
+  }, []);
+
   const aoReceber = useCallback((evento: WebViewMessageEvent) => {
-    let msg: { tipo?: string; id?: number; mensagem?: string; url?: string };
+    let msg: { tipo?: string; id?: number; mensagem?: string; url?: string; unico?: boolean };
     try {
       msg = JSON.parse(evento.nativeEvent.data);
     } catch {
@@ -69,13 +113,15 @@ export default function MapaScreen() {
     if (msg.tipo === 'pronto') void iniciar();
     else if (msg.tipo === 'carregarCidade' && typeof msg.id === 'number') void enviarCidade(msg.id);
     else if (msg.tipo === 'carregarCaixas') void enviarCaixas();
+    else if (msg.tipo === 'geoIniciar' && typeof msg.id === 'number') void iniciarGps(msg.id, !!msg.unico);
+    else if (msg.tipo === 'geoParar' && typeof msg.id === 'number') pararGps(msg.id);
     else if (msg.tipo === 'abrirLink' && typeof msg.url === 'string'
       && msg.url.startsWith('https://www.google.com/maps/')) {
       // "Como chegar": abre o Google Maps do celular na coordenada da caixa.
       void Linking.openURL(msg.url).catch(() => js(`window.mostrarAviso('Não foi possível abrir o Google Maps.', 4)`));
     }
     else if (msg.tipo === 'erro') console.warn('Mapa:', msg.mensagem);
-  }, [iniciar, enviarCidade, enviarCaixas, js]);
+  }, [iniciar, enviarCidade, enviarCaixas, iniciarGps, pararGps, js]);
 
   return (
     <View style={styles.container}>
