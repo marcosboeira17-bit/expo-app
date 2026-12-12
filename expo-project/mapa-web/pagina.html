@@ -107,7 +107,7 @@
   var api = null;
 
   // Chamadas pelo app (injectJavaScript).
-  window.iniciarMapa = function (cidades, aviso) {
+  window.iniciarMapa = function (cidades, aviso, ponto) {
     api = MapaRuas.criar({
       elemento: document.getElementById('mapa'),
       cidades: cidades,
@@ -117,6 +117,7 @@
       carregarFonte: carregarFonte,
       podeEditar: false,
       localizacao: true,
+      ponto: ponto || null,
       textoSemCidades: 'O mapa ainda não foi importado. Peça ao administrador para importar as ruas no sistema web.'
     });
     if (aviso) api.mostrarAviso(aviso, 6);

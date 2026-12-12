@@ -215,7 +215,9 @@
     // Todas as cidades aparecem juntas (sem filtro de cidade).
     var dadosPorCidade = {};   // id da cidade -> features (com cidade/cidadeId nas propriedades)
     var dadosAtuais = null;
-    var enquadrado = false;
+    // Ponto para destacar ao abrir (ex.: localização salva numa O.S.).
+    var ponto = opcoes.ponto && isFinite(opcoes.ponto.lat) && isFinite(opcoes.ponto.lon) ? opcoes.ponto : null;
+    var enquadrado = !!ponto;
     function cidadePorId(id) { return cidades.filter(function (c) { return c.id === id; })[0]; }
     function nomeCidade(p) {
       var c = cidadePorId(p && p.cidadeId);
@@ -237,7 +239,9 @@
     var mapa = new maplibregl.Map({
       container: divMapa,
       style: estilo(),
-      bounds: cidades.length ? cidades[0].bbox : REGIAO,
+      bounds: ponto ? undefined : (cidades.length ? cidades[0].bbox : REGIAO),
+      center: ponto ? [ponto.lon, ponto.lat] : undefined,
+      zoom: ponto ? 17 : undefined,
       fitBoundsOptions: { padding: 20 },
       maxZoom: 19.5,
       minZoom: 9,
@@ -278,6 +282,34 @@
       localizador.on('error', function () {
         mostrarAviso('Não foi possível pegar sua localização. Confira se o GPS está ligado e se o app/navegador tem permissão.', 7);
       });
+    }
+
+    // ===== Ponto destacado (localização de uma O.S.) =====
+    function cartaoPonto() {
+      var lat = Number(ponto.lat).toFixed(6), lon = Number(ponto.lon).toFixed(6);
+      var linhas = (ponto.linhas || []).slice();
+      linhas.push('Coordenadas: ' + lat + ', ' + lon);
+      abrirCartao({
+        titulo: ponto.titulo || 'Localização',
+        linhas: linhas,
+        botoes: [{
+          texto: 'Como chegar',
+          acao: function () { abrirLink('https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon); }
+        }]
+      });
+    }
+
+    if (ponto) {
+      var marcador = new maplibregl.Marker({ color: '#e53935' })
+        .setLngLat([ponto.lon, ponto.lat])
+        .addTo(mapa);
+      marcador.getElement().style.cursor = 'pointer';
+      marcador.getElement().addEventListener('click', function (e) {
+        e.stopPropagation();
+        mapa.easeTo({ center: [ponto.lon, ponto.lat] });
+        cartaoPonto();
+      });
+      quandoPronto(cartaoPonto);
     }
 
     // ===== Caixas de fibra (CTO, FTTB, torres) =====

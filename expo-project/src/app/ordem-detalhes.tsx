@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import GaleriaFotos from '../components/GaleriaFotos';
+import LocalizacaoOrdem from '../components/LocalizacaoOrdem';
 import * as ImagePicker from 'expo-image-picker';
 import {
   View,
@@ -632,6 +633,13 @@ export default function OrdemDetalhesScreen() {
               <Campo titulo="Serviço executado" valor={ordem.servicoExecutado} />
             ) : null}
           </View>
+
+          {/* LOCALIZAÇÃO (GPS) */}
+          <LocalizacaoOrdem
+            ordem={ordem}
+            formatarData={formatarData}
+            onAtualizada={(dados) => setOrdem(atual => (atual ? { ...atual, ...dados } : atual))}
+          />
 
           {/* DATAS */}
           <View style={styles.card}>

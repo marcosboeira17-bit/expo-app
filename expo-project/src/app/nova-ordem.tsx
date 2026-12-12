@@ -9,6 +9,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarTecnicos, criarOrdemServico, enviarFotoOrdem } from '../services/ordensServico';
 import CampoData from '../components/CampoData';
+import CampoLocalizacao from '../components/CampoLocalizacao';
+import type { PontoGps } from '../services/localizacao';
 type Opcao = { label: string; value: string };
 const AZUL = '#0d47a1';
 
@@ -125,6 +127,7 @@ export default function NovaOrdemScreen() {
   const [observacoes, setObservacoes] = useState('');
   const [rede, setRede] = useState('');
   const [caixa, setCaixa] = useState('');
+  const [localizacao, setLocalizacao] = useState<PontoGps | null>(null);
   const [dataEntrega, setDataEntrega] = useState('');
   const [turnoEntrega, setTurnoEntrega] = useState('');
   const [tecnico, setTecnico] = useState('');
@@ -242,6 +245,9 @@ export default function NovaOrdemScreen() {
             dataEntrega: dataEntrega.trim() || null,
             turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
             tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
+            latitude: localizacao?.latitude ?? null,
+            longitude: localizacao?.longitude ?? null,
+            precisaoLocalizacao: localizacao?.precisao ?? null,
           });
 
       setOrdemCriadaId(resultado.id);
@@ -314,6 +320,10 @@ export default function NovaOrdemScreen() {
           <Campo label="Caixa" value={caixa} onChangeText={setCaixa} maxLength={50} />
           <CampoData valor={dataEntrega} onChange={setDataEntrega} />
           <Seletor label="Turno de entrega" valor={turnoEntrega} opcoes={TURNOS} onSelecionar={setTurnoEntrega} placeholder="Selecione o turno" />
+        </Secao>
+
+        <Secao titulo="Localização no mapa (opcional)" icone="location-outline">
+          <CampoLocalizacao valor={localizacao} onChange={setLocalizacao} desabilitado={salvando || ordemCriadaId !== null} />
         </Secao>
 
         <Secao titulo="Responsáveis" icone="people-outline">

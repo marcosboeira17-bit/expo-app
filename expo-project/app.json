@@ -45,7 +45,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O mapa usa sua localização para mostrar onde você está."
+          "locationWhenInUsePermission": "O app usa sua localização para mostrar onde você está no mapa e para salvar o local da O.S."
         }
       ]
     ],

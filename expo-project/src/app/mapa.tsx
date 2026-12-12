@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -13,6 +13,14 @@ const AZUL = '#0d47a1';
 
 export default function MapaScreen() {
   const insets = useSafeAreaInsets();
+  // Vindo do detalhe da O.S.: abre o mapa no ponto salvo.
+  const params = useLocalSearchParams<{ lat?: string; lon?: string; titulo?: string; local?: string }>();
+  const latPonto = Number(params.lat);
+  const lonPonto = Number(params.lon);
+  const ponto = params.lat && params.lon && Number.isFinite(latPonto) && Number.isFinite(lonPonto)
+    ? { lat: latPonto, lon: lonPonto, titulo: params.titulo || 'Localização da O.S.', linhas: params.local ? [`Local: ${params.local}`] : [] }
+    : null;
+  const pontoJson = JSON.stringify(ponto);
   const webview = useRef<WebView>(null);
   const cidades = useRef<CidadeMapa[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -29,13 +37,13 @@ export default function MapaScreen() {
       const lista = await listarCidades();
       cidades.current = lista.cidades;
       const aviso = lista.offline ? 'Sem internet: mostrando o mapa salvo no celular.' : '';
-      js(`window.iniciarMapa(${JSON.stringify(lista.cidades)}, ${JSON.stringify(aviso)})`);
+      js(`window.iniciarMapa(${JSON.stringify(lista.cidades)}, ${JSON.stringify(aviso)}, ${pontoJson})`);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível abrir o mapa.');
     } finally {
       setCarregando(false);
     }
-  }, [js]);
+  }, [js, pontoJson]);
 
   const enviarCidade = useCallback(async (id: number) => {
     const cidade = cidades.current.find((c) => c.id === id);
@@ -131,7 +139,7 @@ export default function MapaScreen() {
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.titulo}>Mapa</Text>
-          <Text style={styles.subtitulo}>Ruas, bairros e caixas</Text>
+          <Text style={styles.subtitulo} numberOfLines={1}>{ponto ? ponto.titulo : 'Ruas, bairros e caixas'}</Text>
         </View>
       </View>
 

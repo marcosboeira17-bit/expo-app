@@ -33,6 +33,12 @@ export type OrdemServico = {
   // Rede e caixa da O.S.
   rede?: string | null;
   caixa?: string | null;
+  // Localização (GPS) salva na O.S. - todos veem
+  latitude?: number | null;
+  longitude?: number | null;
+  precisaoLocalizacao?: number | null;
+  dataLocalizacao?: string | null;
+  podeAlterarLocalizacao?: boolean;
   // Pendência marcada pelo projetista (status 'Pendente')
   observacaoPendencia?: string | null;
   dataPendencia?: string | null;
@@ -61,6 +67,10 @@ export type CriarOrdemServico = {
   dataEntrega: string | null;
   turnoEntrega: number | null;
   tecnicoResponsavelId: number | null;
+  // Localização opcional (GPS do celular)
+  latitude?: number | null;
+  longitude?: number | null;
+  precisaoLocalizacao?: number | null;
 };
 
 // ==========================================
@@ -345,6 +355,46 @@ export async function editarOrdemConcluida(
   if (!resultado || resultado.id !== id || typeof resultado.mensagem !== 'string' ||
       typeof resultado.servicoExecutado !== 'string') {
     throw new Error('A API não confirmou a edição. Atualize a ordem.');
+  }
+  return resultado;
+}
+
+// ==========================================
+// PATCH - SALVAR / REMOVER LOCALIZAÇÃO DA O.S.
+// ==========================================
+// Endpoint: PATCH /api/ordensservico/{id}/localizacao
+// Envie latitude/longitude nulas para remover.
+// ==========================================
+export type LocalizacaoOrdem = {
+  latitude: number | null;
+  longitude: number | null;
+  precisaoLocalizacao: number | null;
+};
+
+export type ResultadoLocalizacao = LocalizacaoOrdem & {
+  mensagem: string;
+  id: number;
+  dataLocalizacao: string | null;
+};
+
+export async function salvarLocalizacaoOrdem(
+  id: number,
+  dados: LocalizacaoOrdem
+): Promise<ResultadoLocalizacao> {
+  validarId(id);
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/localizacao`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify(dados),
+  });
+  if (resposta.status === 404 || resposta.status === 405) {
+    throw new Error('O servidor ainda não tem essa função. Peça para publicar a versão nova do sistema.');
+  }
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || resultado.id !== id || typeof resultado.mensagem !== 'string') {
+    throw new Error('A API não confirmou a localização. Atualize a ordem.');
   }
   return resultado;
 }
