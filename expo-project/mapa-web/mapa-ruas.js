@@ -7,6 +7,8 @@
 (function () {
   'use strict';
 
+  var COR_EMENDA = '#a78bfa';         // roxo claro (não usar vermelho: reservado para cliente caído)
+  var COR_NAO_INSTALADA = '#8b93a1';  // cinza: caixa sem SPL
   var CORES = {
     fundo: '#1d2230',
     contorno: '#11141d',
@@ -41,12 +43,15 @@
     var css = [
       '.mr-raiz{position:relative;width:100%;height:100%;overflow:hidden;background:' + CORES.fundo + ';font-family:"Segoe UI",Roboto,Arial,sans-serif}',
       '.mr-mapa{position:absolute;inset:0}',
-      '.mr-topo{position:absolute;top:10px;left:10px;right:10px;z-index:2;display:flex;flex-direction:row;align-items:center;gap:8px;pointer-events:none}',
-      '.mr-cidades{display:flex;gap:6px;flex:0 0 auto;pointer-events:auto}',
+      '.mr-topo{position:absolute;top:10px;left:10px;right:10px;z-index:2;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:none}',
+      '.mr-cidades{display:flex;flex-wrap:wrap;gap:6px;flex:0 1 auto;pointer-events:auto}',
       '.mr-cidade{border:0;border-radius:18px;padding:6px 12px;background:#fff;color:#0b2559;font-weight:600;font-size:14px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer}',
       '.mr-cidade.ativa{background:' + CORES.destaque + ';color:#0b2033}',
       '.mr-cidade.ceo.ativa{background:#4fb3f6;color:#06213a}',
-      '.mr-busca{pointer-events:auto;position:relative;flex:1 1 auto;min-width:0;max-width:300px}',
+      '.mr-cidade.emenda.ativa{background:' + COR_EMENDA + ';color:#1d0f45}',
+      '.mr-cidade.ni.ativa{background:' + COR_NAO_INSTALADA + ';color:#14181f}',
+      '.mr-busca{pointer-events:auto;position:relative;flex:1 1 170px;min-width:150px;max-width:300px}',
+      '@media (max-width:520px){.mr-cidade{padding:5px 10px;font-size:13px}.mr-busca{max-width:none}}',
       '.mr-contagem{padding:7px 14px;font-size:12px;color:#6b7488;background:#f6f8fb}',
       '.mr-botoes{display:flex;gap:8px}',
       '.mr-botao.secundario{background:#1f6fd1}',
@@ -312,25 +317,41 @@
       quandoPronto(cartaoPonto);
     }
 
-    // ===== Caixas de fibra (CTO, FTTB, torres) =====
-    var CORES_CAIXA = ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', 'CEO', '#4fb3f6', '#3ecf8e'];
+    // ===== Caixas de fibra (CTO, CEO, emendas, FTTB, torres) =====
+    // Vermelho fica reservado para caixa com cliente caído (mapa interativo, no futuro).
+    var CORES_CAIXA = ['case',
+      ['==', ['get', 'naoInstalada'], true], COR_NAO_INSTALADA,
+      ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', 'CEO', '#4fb3f6', 'Emenda', COR_EMENDA, '#3ecf8e']];
     var caixasVisiveis = true; // há pelo menos um tipo ligado
     var indiceCaixas = [];
     var todasCaixas = [];
-    var tiposLigados = { CTO: true, CEO: true };
-    // CEO = pontos azuis; todo o resto (CTO, FTTB, torres...) entra no botão CTO.
-    function classeCaixa(p) { return p && p.tipo === 'CEO' ? 'CEO' : 'CTO'; }
+    // Botões de filtro: CEO azul, emenda roxa, caixa sem SPL (não instalada) cinza; o resto entra em CTO.
+    var FILTROS = [
+      { tipo: 'CTO', rotulo: 'CTO', classe: '', grupo: '#2f9e6e', borda: 'rgba(127,224,176,0.45)' },
+      { tipo: 'CEO', rotulo: 'CEO', classe: ' ceo', grupo: '#2f7fbf', borda: 'rgba(79,179,246,0.45)' },
+      { tipo: 'Emenda', rotulo: 'Emenda', classe: ' emenda', grupo: '#6d55c9', borda: 'rgba(167,139,250,0.45)' },
+      { tipo: 'NI', rotulo: 'Não instalada', classe: ' ni', grupo: '#5d6573', borda: 'rgba(139,147,161,0.45)' }
+    ];
+    var tiposLigados = { CTO: true, CEO: true, Emenda: true, NI: true };
+    function classeCaixa(p) {
+      if (!p) return 'CTO';
+      if (p.tipo === 'CEO') return 'CEO';
+      if (p.tipo === 'Emenda') return 'Emenda';
+      if (p.naoInstalada) return 'NI';
+      return 'CTO';
+    }
 
     function aplicarFiltroCaixas() {
-      caixasVisiveis = tiposLigados.CTO || tiposLigados.CEO;
+      var ligados = FILTROS.filter(function (f) { return tiposLigados[f.tipo]; });
+      caixasVisiveis = ligados.length > 0;
       var visiveis = todasCaixas.filter(function (f) { return tiposLigados[classeCaixa(f.properties)]; });
       quandoPronto(function () {
         if (!mapa.getSource('caixas')) adicionarCamadasCaixas();
         mapa.getSource('caixas').setData({ type: 'FeatureCollection', features: visiveis });
-        // Com só as CEO ligadas, os grupos ficam azuis como os pontos.
-        var soCeo = tiposLigados.CEO && !tiposLigados.CTO;
-        mapa.setPaintProperty('caixas-grupo', 'circle-color', soCeo ? '#2f7fbf' : '#2f9e6e');
-        mapa.setPaintProperty('caixas-grupo', 'circle-stroke-color', soCeo ? 'rgba(79,179,246,0.45)' : 'rgba(127,224,176,0.45)');
+        // Com um só filtro ligado, os grupos ficam da cor dos pontos dele.
+        var cor = ligados.length === 1 ? ligados[0] : FILTROS[0];
+        mapa.setPaintProperty('caixas-grupo', 'circle-color', cor.grupo);
+        mapa.setPaintProperty('caixas-grupo', 'circle-stroke-color', cor.borda);
       });
     }
 
@@ -433,6 +454,8 @@
 
     function cartaoCaixa(p, coord) {
       var linhas = ['Tipo: ' + p.tipo];
+      if (p.naoInstalada) linhas.push('Situação: Caixa não instalada (sem SPL)');
+      else if (p.spl) linhas.push('SPL: ' + p.spl);
       if (p.portasTotal != null) {
         linhas.push('Portas: ' + (p.portasLivres != null ? p.portasLivres + ' disponíveis de ' : '') + p.portasTotal);
       }
@@ -464,17 +487,18 @@
       }
     }
 
-    // Barra de filtros: CTO e CEO (pode ver só um, o outro ou os dois).
+    // Barra de filtros: CTO, CEO, Emenda e Não instalada (liga e desliga cada um).
     function desenharCidades() {
       barraCidades.innerHTML = '';
-      var tem = { CTO: false, CEO: false };
+      var tem = {};
       todasCaixas.forEach(function (f) { tem[classeCaixa(f.properties)] = true; });
-      ['CTO', 'CEO'].forEach(function (tipo) {
+      FILTROS.forEach(function (filtro) {
+        var tipo = filtro.tipo;
         if (!tem[tipo]) return;
         var ligado = tiposLigados[tipo];
-        var b = el('button', 'mr-cidade' + (tipo === 'CEO' ? ' ceo' : '') + (ligado ? ' ativa' : ''), (ligado ? '● ' : '○ ') + tipo);
+        var b = el('button', 'mr-cidade' + filtro.classe + (ligado ? ' ativa' : ''), (ligado ? '● ' : '○ ') + filtro.rotulo);
         b.type = 'button';
-        b.title = (ligado ? 'Esconder ' : 'Mostrar ') + 'as ' + tipo;
+        b.title = (ligado ? 'Esconder ' : 'Mostrar ') + filtro.rotulo;
         b.onclick = function () { alternarTipo(tipo); };
         barraCidades.appendChild(b);
       });
@@ -677,7 +701,7 @@
         var linha = el('div', 'mr-resultado');
         if (it.tipo === 'c') {
           linha.appendChild(el('b', null, tituloCaixa(it.props, ' ')));
-          linha.appendChild(el('small', null, [it.props.tipo, it.props.rede ? 'Rede ' + it.props.rede : null, it.props.bairro, it.props.cidade]
+          linha.appendChild(el('small', null, [it.props.naoInstalada ? it.props.tipo + " não instalada" : it.props.tipo, it.props.rede ? 'Rede ' + it.props.rede : null, it.props.bairro, it.props.cidade]
             .filter(Boolean).join(' · ')));
         } else {
           linha.appendChild(el('b', null, (it.tipo === 'b' ? 'Bairro ' : '') + it.nome));
