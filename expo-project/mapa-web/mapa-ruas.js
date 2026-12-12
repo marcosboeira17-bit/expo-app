@@ -45,6 +45,7 @@
       '.mr-cidades{display:flex;gap:6px;overflow-x:auto;pointer-events:auto}',
       '.mr-cidade{border:0;border-radius:18px;padding:6px 14px;background:#fff;color:#0b2559;font-weight:600;font-size:14px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer}',
       '.mr-cidade.ativa{background:' + CORES.destaque + ';color:#0b2033}',
+      '.mr-cidade.ceo.ativa{background:#4fb3f6;color:#06213a}',
       '.mr-busca{pointer-events:auto;position:relative;max-width:300px}',
       '.mr-contagem{padding:7px 14px;font-size:12px;color:#6b7488;background:#f6f8fb}',
       '.mr-botoes{display:flex;gap:8px}',
@@ -211,8 +212,15 @@
     raiz.appendChild(carregando);
 
     var cidades = opcoes.cidades || [];
-    var cidadeAtual = null;
+    // Todas as cidades aparecem juntas (sem filtro de cidade).
+    var dadosPorCidade = {};   // id da cidade -> features (com cidade/cidadeId nas propriedades)
     var dadosAtuais = null;
+    var enquadrado = false;
+    function cidadePorId(id) { return cidades.filter(function (c) { return c.id === id; })[0]; }
+    function nomeCidade(p) {
+      var c = cidadePorId(p && p.cidadeId);
+      return c ? c.nome + (c.uf ? ' - ' + c.uf : '') : (p && p.cidade) || '';
+    }
     var indiceBusca = [];
 
     // Região padrão (Taquara, Parobé e Igrejinha) quando ainda não há cidades.
@@ -274,8 +282,25 @@
 
     // ===== Caixas de fibra (CTO, FTTB, torres) =====
     var CORES_CAIXA = ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', 'CEO', '#4fb3f6', '#3ecf8e'];
-    var caixasVisiveis = true;
+    var caixasVisiveis = true; // há pelo menos um tipo ligado
     var indiceCaixas = [];
+    var todasCaixas = [];
+    var tiposLigados = { CTO: true, CEO: true };
+    // CEO = pontos azuis; todo o resto (CTO, FTTB, torres...) entra no botão CTO.
+    function classeCaixa(p) { return p && p.tipo === 'CEO' ? 'CEO' : 'CTO'; }
+
+    function aplicarFiltroCaixas() {
+      caixasVisiveis = tiposLigados.CTO || tiposLigados.CEO;
+      var visiveis = todasCaixas.filter(function (f) { return tiposLigados[classeCaixa(f.properties)]; });
+      quandoPronto(function () {
+        if (!mapa.getSource('caixas')) adicionarCamadasCaixas();
+        mapa.getSource('caixas').setData({ type: 'FeatureCollection', features: visiveis });
+        // Com só as CEO ligadas, os grupos ficam azuis como os pontos.
+        var soCeo = tiposLigados.CEO && !tiposLigados.CTO;
+        mapa.setPaintProperty('caixas-grupo', 'circle-color', soCeo ? '#2f7fbf' : '#2f9e6e');
+        mapa.setPaintProperty('caixas-grupo', 'circle-stroke-color', soCeo ? 'rgba(79,179,246,0.45)' : 'rgba(127,224,176,0.45)');
+      });
+    }
 
     function adicionarCamadasCaixas() {
       mapa.addSource('caixas', {
@@ -333,11 +358,8 @@
       Promise.resolve(opcoes.carregarCaixas())
         .then(function (geojson) {
           if (!geojson || !geojson.features) return;
-          var aplicar = function () {
-            if (!mapa.getSource('caixas')) adicionarCamadasCaixas();
-            mapa.getSource('caixas').setData(geojson);
-          };
-          quandoPronto(aplicar);
+          todasCaixas = geojson.features;
+          aplicarFiltroCaixas();
           indiceCaixas = geojson.features.map(function (f) {
             var p = f.properties || {};
             return {
@@ -352,12 +374,12 @@
         });
     }
 
-    function alternarCaixas() {
-      caixasVisiveis = !caixasVisiveis;
-      ['caixas-grupo', 'caixas-grupo-num', 'caixas', 'caixas-destaque', 'caixas-nomes'].forEach(function (id) {
-        if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', caixasVisiveis ? 'visible' : 'none');
-      });
+    function alternarTipo(tipo) {
+      tiposLigados[tipo] = !tiposLigados[tipo];
+      fecharCartao();
+      aplicarFiltroCaixas();
       desenharCidades();
+      if (campo.value) pesquisar();
     }
 
     function destacarCaixa(id) {
@@ -410,21 +432,20 @@
       }
     }
 
+    // Barra de filtros: CTO e CEO (pode ver só um, o outro ou os dois).
     function desenharCidades() {
       barraCidades.innerHTML = '';
-      cidades.forEach(function (c) {
-        var b = el('button', 'mr-cidade' + (cidadeAtual && cidadeAtual.id === c.id ? ' ativa' : ''), c.nome);
+      var tem = { CTO: false, CEO: false };
+      todasCaixas.forEach(function (f) { tem[classeCaixa(f.properties)] = true; });
+      ['CTO', 'CEO'].forEach(function (tipo) {
+        if (!tem[tipo]) return;
+        var ligado = tiposLigados[tipo];
+        var b = el('button', 'mr-cidade' + (tipo === 'CEO' ? ' ceo' : '') + (ligado ? ' ativa' : ''), (ligado ? '● ' : '○ ') + tipo);
         b.type = 'button';
-        b.onclick = function () { abrirCidade(c); };
+        b.title = (ligado ? 'Esconder ' : 'Mostrar ') + 'as ' + tipo;
+        b.onclick = function () { alternarTipo(tipo); };
         barraCidades.appendChild(b);
       });
-      if (indiceCaixas.length) {
-        var bc = el('button', 'mr-cidade' + (caixasVisiveis ? ' ativa' : ''), (caixasVisiveis ? '● ' : '○ ') + 'Caixas');
-        bc.type = 'button';
-        bc.title = 'Mostrar ou esconder as caixas de fibra';
-        bc.onclick = alternarCaixas;
-        barraCidades.appendChild(bc);
-      }
     }
 
     function montarIndice(geojson) {
@@ -433,11 +454,11 @@
         var p = f.properties || {};
         if (p.t !== 'r' && p.t !== 'b') return;
         if (!p.nome) return;
-        var chave = p.t + ':' + p.nome;
+        var chave = p.t + ':' + p.cidadeId + ':' + p.nome;
         var item = porNome[chave];
         if (!item) {
           item = porNome[chave] = {
-            tipo: p.t, nome: p.nome, busca: normalizar(p.nome),
+            tipo: p.t, nome: p.nome, busca: normalizar(p.nome), cidadeId: p.cidadeId,
             bairros: {}, bbox: [180, 90, -180, -90]
           };
         }
@@ -459,29 +480,48 @@
       indiceBusca.sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
     }
 
-    function abrirCidade(cidade) {
-      cidadeAtual = cidade;
-      desenharCidades();
-      fecharCartao();
-      campo.value = '';
-      listaResultados.classList.remove('aberto');
-      carregando.classList.add('ativo');
+    // Junta as ruas de todas as cidades numa camada só.
+    function juntarCidades() {
+      var features = [];
+      cidades.forEach(function (c) { if (dadosPorCidade[c.id]) features = features.concat(dadosPorCidade[c.id]); });
+      dadosAtuais = { type: 'FeatureCollection', features: features };
+      quandoPronto(function () {
+        mapa.getSource('dados').setData(dadosAtuais);
+        if (!enquadrado) {
+          enquadrado = true;
+          mapa.fitBounds(limitesDeTodas(), { padding: 20, animate: false });
+        }
+      });
+      montarIndice(dadosAtuais);
+    }
 
-      Promise.resolve(opcoes.carregarCidade(cidade))
-        .then(function (geojson) {
-          // Ignora a resposta de uma cidade que já não está selecionada.
-          if (cidadeAtual !== cidade) return;
-          dadosAtuais = geojson;
-          var aplicar = function () {
-            mapa.getSource('dados').setData(geojson);
-            mapa.fitBounds(cidade.bbox, { padding: 20, animate: false });
-          };
-          quandoPronto(aplicar);
-          montarIndice(geojson);
-        })
-        .catch(function (erro) {
-          mostrarAviso('Não foi possível carregar ' + cidade.nome + ': ' + (erro && erro.message ? erro.message : erro), 8);
-        })
+    function limitesDeTodas() {
+      var b = [180, 90, -180, -90];
+      cidades.forEach(function (c) {
+        b[0] = Math.min(b[0], c.bbox[0]); b[1] = Math.min(b[1], c.bbox[1]);
+        b[2] = Math.max(b[2], c.bbox[2]); b[3] = Math.max(b[3], c.bbox[3]);
+      });
+      return b;
+    }
+
+    function carregarUmaCidade(cidade) {
+      return Promise.resolve(opcoes.carregarCidade(cidade)).then(function (geojson) {
+        var fs = (geojson && geojson.features) || [];
+        fs.forEach(function (f) {
+          f.properties = f.properties || {};
+          f.properties.cidadeId = cidade.id;
+          f.properties.cidade = cidade.nome;
+        });
+        dadosPorCidade[cidade.id] = fs;
+      }).catch(function (erro) {
+        mostrarAviso('Não foi possível carregar ' + cidade.nome + ': ' + (erro && erro.message ? erro.message : erro), 8);
+      });
+    }
+
+    function carregarCidades(lista) {
+      carregando.classList.add('ativo');
+      return Promise.all(lista.map(carregarUmaCidade))
+        .then(juntarCidades)
         .then(function () { carregando.classList.remove('ativo'); });
     }
 
@@ -522,10 +562,11 @@
         var botao = el('button', 'mr-botao', 'Corrigir bairro');
         botao.type = 'button';
         botao.onclick = function () {
-          Promise.resolve(opcoes.aoEditarBairro(info.rua, cidadeAtual)).then(function (mudou) {
-            if (mudou) {
+          var cidadeDaRua = cidadePorId(info.rua.cidadeId);
+          Promise.resolve(opcoes.aoEditarBairro(info.rua, cidadeDaRua)).then(function (mudou) {
+            if (mudou && cidadeDaRua) {
               mostrarAviso('Bairro atualizado.', 3);
-              abrirCidade(cidadeAtual);
+              carregarCidades([cidadeDaRua]);
             }
           });
         };
@@ -554,12 +595,14 @@
       var achados = mapa.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers: ['ruas'] });
       if (!achados.length) { fecharCartao(); return; }
       var rua = achados[0].properties;
-      destacar(rua.nome ? ['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'nome'], rua.nome]] : ['==', ['get', 'id'], rua.id]);
+      destacar(rua.nome
+        ? ['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'nome'], rua.nome], ['==', ['get', 'cidadeId'], rua.cidadeId]]
+        : ['==', ['get', 'id'], rua.id]);
       abrirCartao({
         titulo: rua.nome || 'Rua sem nome',
         linhas: [
           'Bairro: ' + (rua.bairro || 'não identificado'),
-          'Cidade: ' + cidadeAtual.nome + (cidadeAtual.uf ? ' - ' + cidadeAtual.uf : '')
+          'Cidade: ' + nomeCidade(rua)
         ],
         rua: rua
       });
@@ -586,7 +629,7 @@
       // Primeiro o que começa com o texto digitado (ex.: "IN1-1" acha a caixa IN1-1 no topo).
       var inicio = normalizar(campo.value).replace(/\s+/g, '');
       var comeca = function (it) { return normalizar(it.nome).replace(/\s+/g, '').indexOf(inicio) === 0 ? 0 : 1; };
-      var caixasAchadas = indiceCaixas.filter(confere);
+      var caixasAchadas = indiceCaixas.filter(function (it) { return tiposLigados[classeCaixa(it.props)] && confere(it); });
       caixasAchadas.sort(function (a, b) {
         return comeca(a) - comeca(b) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true });
       });
@@ -595,7 +638,7 @@
       achados.sort(function (a, b) { return comeca(a) - comeca(b); }); // estável: mantém a ordem do grupo
 
       if (!achados.length) {
-        listaResultados.appendChild(el('div', 'mr-resultado', 'Nada encontrado' + (cidadeAtual ? ' em ' + cidadeAtual.nome : '')));
+        listaResultados.appendChild(el('div', 'mr-resultado', 'Nada encontrado'));
       }
 
       achados.forEach(function (it) {
@@ -607,8 +650,8 @@
         } else {
           linha.appendChild(el('b', null, (it.tipo === 'b' ? 'Bairro ' : '') + it.nome));
           linha.appendChild(el('small', null, it.tipo === 'b'
-            ? cidadeAtual.nome
-            : (it.listaBairros.length ? it.listaBairros.join(', ') : 'Bairro não identificado')));
+            ? nomeCidade(it)
+            : (it.listaBairros.length ? it.listaBairros.join(', ') : 'Bairro não identificado') + ' · ' + nomeCidade(it)));
         }
         linha.onclick = function () { irPara(it); };
         listaResultados.appendChild(linha);
@@ -620,7 +663,7 @@
       listaResultados.classList.remove('aberto');
       campo.blur();
       if (it.tipo === 'c') {
-        if (!caixasVisiveis) alternarCaixas();
+        if (!tiposLigados[classeCaixa(it.props)]) alternarTipo(classeCaixa(it.props));
         mapa.flyTo({ center: it.coord, zoom: 17.5 });
         destacar(null);
         cartaoCaixa(it.props, it.coord);
@@ -634,17 +677,17 @@
       }
 
       if (it.tipo === 'r') {
-        destacar(['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'nome'], it.nome]]);
+        destacar(['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'nome'], it.nome], ['==', ['get', 'cidadeId'], it.cidadeId]]);
         abrirCartao({
           titulo: it.nome,
           linhas: [
             'Bairro: ' + (it.listaBairros.length ? it.listaBairros.join(', ') : 'não identificado'),
-            'Cidade: ' + cidadeAtual.nome + (cidadeAtual.uf ? ' - ' + cidadeAtual.uf : '')
+            'Cidade: ' + nomeCidade(it)
           ]
         });
       } else {
-        destacar(['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'bairro'], it.nome]]);
-        abrirCartao({ titulo: 'Bairro ' + it.nome, linhas: ['Cidade: ' + cidadeAtual.nome] });
+        destacar(['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'bairro'], it.nome], ['==', ['get', 'cidadeId'], it.cidadeId]]);
+        abrirCartao({ titulo: 'Bairro ' + it.nome, linhas: ['Cidade: ' + nomeCidade(it)] });
       }
     }
 
@@ -656,15 +699,14 @@
     campo.addEventListener('focus', function () { if (campo.value) pesquisar(); });
     divMapa.addEventListener('pointerdown', function () { listaResultados.classList.remove('aberto'); });
 
-    var inicial = cidades.filter(function (c) { return c.id === opcoes.cidadeInicialId; })[0] || cidades[0];
-    if (inicial) abrirCidade(inicial);
+    if (cidades.length) carregarCidades(cidades);
     else mostrarAviso(opcoes.textoSemCidades || 'As ruas ainda não foram importadas.', 8);
     carregarCaixas();
 
     return {
       mapa: mapa,
       mostrarAviso: mostrarAviso,
-      recarregar: function () { if (cidadeAtual) abrirCidade(cidadeAtual); },
+      recarregar: function () { carregarCidades(cidades); },
       recarregarCaixas: carregarCaixas,
       dados: function () { return dadosAtuais; }
     };
