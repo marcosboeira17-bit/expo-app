@@ -253,6 +253,23 @@
       pitchWithRotate: false
     });
     mapa.touchZoomRotate.disableRotation();
+
+    // Espera o evento 'load' (só acontece uma vez). Não usar isStyleLoaded():
+    // ele fica false enquanto outra camada ainda carrega, e aí o 'load'
+    // nunca mais dispara, deixando as ruas ou as caixas sem aparecer.
+    var mapaPronto = false;
+    var filaPronto = [];
+    function quandoPronto(fn) {
+      if (mapaPronto) fn(); else filaPronto.push(fn);
+    }
+    mapa.on('load', function () {
+      mapaPronto = true;
+      var fila = filaPronto;
+      filaPronto = [];
+      fila.forEach(function (fn) {
+        try { fn(); } catch (e) { console.error('Mapa:', e); }
+      });
+    });
     mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     mapa.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
@@ -328,7 +345,7 @@
             if (!mapa.getSource('caixas')) adicionarCamadasCaixas();
             mapa.getSource('caixas').setData(geojson);
           };
-          if (mapa.isStyleLoaded()) aplicar(); else mapa.once('load', aplicar);
+          quandoPronto(aplicar);
           indiceCaixas = geojson.features.map(function (f) {
             var p = f.properties || {};
             return {
@@ -464,12 +481,14 @@
 
       Promise.resolve(opcoes.carregarCidade(cidade))
         .then(function (geojson) {
+          // Ignora a resposta de uma cidade que já não está selecionada.
+          if (cidadeAtual !== cidade) return;
           dadosAtuais = geojson;
           var aplicar = function () {
             mapa.getSource('dados').setData(geojson);
             mapa.fitBounds(cidade.bbox, { padding: 20, animate: false });
           };
-          if (mapa.isStyleLoaded()) aplicar(); else mapa.once('load', aplicar);
+          quandoPronto(aplicar);
           montarIndice(geojson);
         })
         .catch(function (erro) {
