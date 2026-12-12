@@ -28,6 +28,7 @@ type CardResumoProps = {
   valor: string;
   icone: Icone;
   cor: string;
+  filtro: string;
 };
 
 function CardResumo({
@@ -35,9 +36,16 @@ function CardResumo({
   valor,
   icone,
   cor,
+  filtro,
 }: CardResumoProps) {
   return (
-    <View style={styles.cardResumo}>
+    <TouchableOpacity
+      style={styles.cardResumo}
+      activeOpacity={0.7}
+      onPress={() => router.push({ pathname: '/ordens', params: { filtro } })}
+      accessibilityRole="button"
+      accessibilityLabel={`Ver ordens: ${titulo}`}
+    >
       <View
         style={[
           styles.iconeResumo,
@@ -49,7 +57,7 @@ function CardResumo({
 
       <Text style={styles.valorResumo}>{valor}</Text>
       <Text style={styles.tituloResumo}>{titulo}</Text>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -190,6 +198,7 @@ export default function HomeScreen() {
         <View style={styles.gridResumo}>
           <CardResumo
             titulo="Pendentes"
+            filtro="Pendente"
             valor={resumo ? String(resumo.pendentes ?? 0) : "--"}
             icone="alert-circle-outline"
             cor="#dc2626"
@@ -197,6 +206,7 @@ export default function HomeScreen() {
 
           <CardResumo
             titulo="Novas"
+            filtro="Nova"
             valor={resumo ? String(resumo.novas) : "--"}
             icone="add-circle-outline"
             cor="#2563eb"
@@ -204,6 +214,7 @@ export default function HomeScreen() {
 
           <CardResumo
             titulo="Em andamento"
+            filtro="EmAndamento"
             valor={resumo ? String(resumo.emAndamento) : "--"}
             icone="time-outline"
             cor="#f59e0b"
@@ -211,6 +222,7 @@ export default function HomeScreen() {
 
           <CardResumo
             titulo="Concluídas"
+            filtro="Concluida"
             valor={resumo ? String(resumo.concluidas) : "--"}
             icone="checkmark-circle-outline"
             cor="#16a34a"
