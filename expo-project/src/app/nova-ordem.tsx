@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarTecnicos, criarOrdemServico, enviarFotoOrdem } from '../services/ordensServico';
 import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
+import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import type { PontoGps } from '../services/localizacao';
 type Opcao = { label: string; value: string };
 const AZUL = '#0d47a1';
@@ -316,8 +317,12 @@ export default function NovaOrdemScreen() {
         </Secao>
 
         <Secao titulo="Rede e prazo" icone="git-network-outline">
-          <Campo label="Rede" value={rede} onChangeText={setRede} maxLength={100} />
-          <Campo label="Caixa" value={caixa} onChangeText={setCaixa} maxLength={50} />
+          <CampoRedeCaixa
+            rede={rede}
+            caixa={caixa}
+            onChange={v => { setRede(v.rede); setCaixa(v.caixa); }}
+            desabilitado={salvando || ordemCriadaId !== null}
+          />
           <CampoData valor={dataEntrega} onChange={setDataEntrega} />
           <Seletor label="Turno de entrega" valor={turnoEntrega} opcoes={TURNOS} onSelecionar={setTurnoEntrega} placeholder="Selecione o turno" />
         </Secao>

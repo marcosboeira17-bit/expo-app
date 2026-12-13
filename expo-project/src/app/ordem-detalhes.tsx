@@ -14,6 +14,7 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -475,24 +476,14 @@ export default function OrdemDetalhesScreen() {
                       editable={!salvandoEdicao}
                       accessibilityLabel="Serviço executado"
                     />
-                    <Text style={styles.fotosTitulo}>Rede</Text>
-                    <TextInput
-                      style={styles.campoTexto}
-                      value={redeEdicao}
-                      onChangeText={setRedeEdicao}
-                      maxLength={100}
-                      editable={!salvandoEdicao}
-                      accessibilityLabel="Rede"
-                    />
-                    <Text style={styles.fotosTitulo}>Caixa</Text>
-                    <TextInput
-                      style={styles.campoTexto}
-                      value={caixaEdicao}
-                      onChangeText={setCaixaEdicao}
-                      maxLength={50}
-                      editable={!salvandoEdicao}
-                      accessibilityLabel="Caixa"
-                    />
+                    <View style={{ marginTop: 12 }}>
+                      <CampoRedeCaixa
+                        rede={redeEdicao}
+                        caixa={caixaEdicao}
+                        onChange={v => { setRedeEdicao(v.rede); setCaixaEdicao(v.caixa); }}
+                        desabilitado={salvandoEdicao}
+                      />
+                    </View>
                     {erroEdicao && <Text style={[styles.erroInicioTexto, { marginTop: 12 }]}>{erroEdicao}</Text>}
                     <View style={styles.acoesConfirmacao}>
                       <TouchableOpacity
