@@ -162,15 +162,17 @@ async function verificarResposta(
 // GET - LISTAR ORDENS DE SERVIÇO
 // ==========================================
 // Endpoint: GET /api/ordensservico
+// Arquivadas: GET /api/ordensservico?arquivadas=true
 // ==========================================
 
-export async function buscarOrdensServico():
-  Promise<OrdemServico[]> {
+export async function buscarOrdensServico(
+  arquivadas = false
+): Promise<OrdemServico[]> {
 
   const headers = await obterHeaders();
 
   const resposta = await fetch(
-    `${API_URL}/api/ordensservico`,
+    `${API_URL}/api/ordensservico${arquivadas ? '?arquivadas=true' : ''}`,
     {
       method: 'GET',
       headers,

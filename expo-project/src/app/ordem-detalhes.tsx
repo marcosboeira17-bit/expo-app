@@ -407,7 +407,8 @@ export default function OrdemDetalhesScreen() {
               <Ionicons name="ellipse" size={12} color={
                 ordem.status === 'Concluida' ? '#16a34a' :
                 ordem.status === 'EmAndamento' ? '#f59e0b' :
-                ordem.status === 'Pendente' ? '#dc2626' : '#2563eb'
+                ordem.status === 'Pendente' ? '#dc2626' :
+                ordem.status === 'Arquivada' ? '#64748b' : '#2563eb'
               } />
               <Text style={styles.statusTexto}>{nomeStatus(ordem.status)}</Text>
             </View>

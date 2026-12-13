@@ -20,7 +20,7 @@ import {
   OrdemServico,
 } from '../services/ordensServico';
 
-type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida';
+type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida' | 'Arquivada';
 
 const FILTROS: { valor: Filtro; titulo: string }[] = [
   { valor: 'Todas', titulo: 'Todas' },
@@ -28,6 +28,7 @@ const FILTROS: { valor: Filtro; titulo: string }[] = [
   { valor: 'EmAndamento', titulo: 'Em andamento' },
   { valor: 'Pendente', titulo: 'Pendentes' },
   { valor: 'Concluida', titulo: 'Concluídas' },
+  { valor: 'Arquivada', titulo: 'Arquivadas' },
 ];
 
 function filtroValido(valor?: string | string[]): Filtro {
@@ -41,6 +42,7 @@ function nomeStatus(status: string) {
     case 'EmAndamento': return 'Em andamento';
     case 'Concluida': return 'Concluída';
     case 'Pendente': return 'Pendente';
+    case 'Arquivada': return 'Arquivada';
     default: return status;
   }
 }
@@ -71,11 +73,14 @@ export default function OrdensScreen() {
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  // As arquivadas vêm da API só quando o filtro "Arquivadas" está ativo.
+  const verArquivadas = filtro === 'Arquivada';
+
   const carregar = useCallback(async () => {
     setErro(null);
 
     try {
-      const dados = await buscarOrdensServico();
+      const dados = await buscarOrdensServico(verArquivadas);
       setOrdens(dados);
     } catch (e) {
       setErro(
@@ -85,7 +90,7 @@ export default function OrdensScreen() {
       setCarregando(false);
       setAtualizando(false);
     }
-  }, []);
+  }, [verArquivadas]);
 
   useFocusEffect(
     useCallback(() => {
@@ -96,7 +101,9 @@ export default function OrdensScreen() {
 
   const ordensFiltradas = ordens.filter(o => {
     const correspondeFiltro =
-      filtro === 'Todas' || o.status === filtro;
+      filtro === 'Todas'
+        ? o.status !== 'Arquivada'
+        : o.status === filtro;
 
     const termo = pesquisa.toLocaleLowerCase('pt-BR').trim();
 
