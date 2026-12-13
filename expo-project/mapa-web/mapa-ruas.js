@@ -9,6 +9,7 @@
 
   var COR_EMENDA = '#a78bfa';         // roxo claro (não usar vermelho: reservado para cliente caído)
   var COR_NAO_INSTALADA = '#8b93a1';  // cinza: caixa sem SPL
+  var COR_RESERVA = '#000000';        // preta: caixa de reserva (sem botão próprio; entra no filtro CTO)
   var CORES = {
     fundo: '#1d2230',
     contorno: '#11141d',
@@ -321,7 +322,7 @@
     // Vermelho fica reservado para caixa com cliente caído (mapa interativo, no futuro).
     var CORES_CAIXA = ['case',
       ['==', ['get', 'naoInstalada'], true], COR_NAO_INSTALADA,
-      ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', 'CEO', '#4fb3f6', 'Emenda', COR_EMENDA, '#3ecf8e']];
+      ['match', ['get', 'tipo'], 'FTTB', '#b57edc', 'Torre', '#f2a33a', 'CEO', '#4fb3f6', 'Emenda', COR_EMENDA, 'Reserva', COR_RESERVA, '#3ecf8e']];
     var caixasVisiveis = true; // há pelo menos um tipo ligado
     var indiceCaixas = [];
     var todasCaixas = [];
@@ -382,7 +383,8 @@
         paint: {
           'circle-color': CORES_CAIXA,
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 4, 16, 7, 19, 11],
-          'circle-stroke-color': '#0f121b',
+          // Reserva é preta: contorno claro para aparecer no fundo escuro.
+          'circle-stroke-color': ['match', ['get', 'tipo'], 'Reserva', '#e6e9f0', '#0f121b'],
           'circle-stroke-width': 2
         }
       });
@@ -448,12 +450,12 @@
 
     // Evita "CAIXA - CAIXA PL 1-12": nomes do MK já começam com CAIXA/CEO/CTO.
     function tituloCaixa(p, separador) {
-      if (/^\s*(caixa|ceo|cto|torre)\b/i.test(p.nome)) return p.nome;
+      if (/^\s*(caixa|ceo|cto|torre|reserva|reseva)\b/i.test(p.nome)) return p.nome;
       return (p.tipo === 'Torre' ? 'Torre' : 'Caixa') + separador + p.nome;
     }
 
     function cartaoCaixa(p, coord) {
-      var linhas = ['Tipo: ' + p.tipo];
+      var linhas = ['Tipo: ' + (p.tipo === 'Reserva' ? 'Reserva de cabo' : p.tipo)];
       if (p.naoInstalada) linhas.push('Situação: Caixa não instalada (sem SPL)');
       else if (p.spl) linhas.push('SPL: ' + p.spl);
       if (p.portasTotal != null) {
