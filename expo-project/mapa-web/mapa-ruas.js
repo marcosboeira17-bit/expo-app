@@ -461,6 +461,10 @@
       if (p.portasTotal != null) {
         linhas.push('Portas: ' + (p.portasLivres != null ? p.portasLivres + ' disponíveis de ' : '') + p.portasTotal);
       }
+      if (p.cabos) {
+        // Cabo(s) que chegam na caixa, do CSV de cabos do MK: "2 FO · 3-2FO 1PL 1-4/R-1PL4/2/8 · 254 m".
+        String(p.cabos).split('\n').forEach(function (c) { if (c) linhas.push('Cabo: ' + c); });
+      }
       if (p.descricao) linhas.push('Descrição: ' + p.descricao);
       if (p.rede) linhas.push('Rede: ' + p.rede);
       if (p.olt) linhas.push('OLT: ' + p.olt);
