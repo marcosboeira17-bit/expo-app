@@ -9,7 +9,6 @@ import {
   TextInput,
   Image,
   Platform,
-  ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
@@ -19,6 +18,7 @@ import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import {
   buscarOrdemPorId,
@@ -465,7 +465,7 @@ export default function OrdemDetalhesScreen() {
           </TouchableOpacity>
         </View>
       ) : ordem ? (
-        <ScrollView contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 30 }]}>
+        <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" bottomOffset={24} contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 30 }]}>
           {/* IDENTIFICAÇÃO E STATUS */}
           <View style={styles.card}>
             <Text style={styles.numero}>ORDEM DE SERVIÇO #{ordem.id}</Text>
@@ -803,7 +803,7 @@ export default function OrdemDetalhesScreen() {
 
           {/* EVIDÊNCIAS FOTOGRÁFICAS — componente original, sem alterações */}
           <GaleriaFotos key={`${ordem.id}-${versaoGaleria}`} ordemServicoId={ordem.id} />
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : (
         <View style={styles.centro}>
           <Text style={styles.info}>Ordem não encontrada.</Text>
