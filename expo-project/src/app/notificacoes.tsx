@@ -33,7 +33,7 @@ export default function NotificacoesScreen() {
   const bloqueio = useRef(false);
   const android = Platform.OS === 'android';
 
-  // Histórico: "Minhas" (O.S. destinadas a mim) e "OS novas" (todos veem).
+  // Histórico: "Minhas" (avisos recebidos por mim) e "OS novas" (todos veem).
   const [aba, setAba] = useState<EscopoNotificacoes | null>(null);
   const [itens, setItens] = useState<NotificacaoOS[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
@@ -42,10 +42,17 @@ export default function NotificacoesScreen() {
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [mostrarAparelho, setMostrarAparelho] = useState(false);
 
-  // Técnico abre em "Minhas"; os outros perfis em "OS novas".
+  // Técnico (O.S. destinadas a ele) e projetista (O.S. concluídas) abrem em "Minhas";
+  // os outros perfis em "OS novas".
+  const [projetista, setProjetista] = useState(false);
   useEffect(() => {
     buscarPerfilUsuario()
-      .then((perfil) => setAba(perfil.funcao.toLowerCase().startsWith('tec') ? 'minhas' : 'todas'))
+      .then((perfil) => {
+        const funcao = perfil.funcao.toLowerCase();
+        const ehProjetista = funcao.startsWith('projet');
+        setProjetista(ehProjetista);
+        setAba(funcao.startsWith('tec') || ehProjetista ? 'minhas' : 'todas');
+      })
       .catch(() => setAba('todas'));
   }, []);
 
@@ -139,7 +146,9 @@ export default function NotificacoesScreen() {
           {(carregando || !aba) && <ActivityIndicator color={AZUL} style={{ marginVertical: 20 }} />}
         </>}
         ListEmptyComponent={!carregando && aba && !erroLista ? (
-          <Text style={styles.vazio}>{aba === 'minhas' ? 'Nenhuma O.S. foi destinada a você ainda.' : 'Nenhuma O.S. foi destinada a técnicos ainda.'}</Text>
+          <Text style={styles.vazio}>{aba === 'minhas'
+            ? (projetista ? 'Nenhuma O.S. concluída para revisar ainda.' : 'Nenhuma O.S. foi destinada a você ainda.')
+            : 'Nenhuma O.S. foi destinada a técnicos ainda.'}</Text>
         ) : null}
         renderItem={({ item }) => {
           const naoLida = item.paraMim && !item.lida;
@@ -173,7 +182,9 @@ export default function NotificacoesScreen() {
             <View style={styles.card}>
               <Ionicons name="notifications-outline" color={AZUL} size={36} />
               <Text style={styles.secao}>Avisos de ordens de serviço</Text>
-              <Text style={styles.texto}>Receba avisos de novas ordens atribuídas a você, com o som padrão do Android.</Text>
+              <Text style={styles.texto}>{projetista
+                ? 'Receba avisos quando uma ordem for concluída e precisar da sua revisão, com o som padrão do Android.'
+                : 'Receba avisos de novas ordens atribuídas a você, com o som padrão do Android.'}</Text>
               {android ? <>
                 <TouchableOpacity style={[styles.botao, ocupado && styles.desabilitado]} disabled={ocupado} onPress={() => void executar('registrar')}>
                   <Ionicons name="phone-portrait-outline" size={22} color="#fff" /><Text style={styles.botaoTexto}>Registrar / atualizar dispositivo</Text>

@@ -1,7 +1,8 @@
 import { obterToken, SessaoInvalidaError } from './auth';
 
 // Histórico de notificações de O.S.
-// "minhas" = O.S. destinadas a mim (técnico); "todas" = OS novas, visíveis para todos.
+// "minhas" = avisos recebidos por mim (técnico: O.S. destinadas; projetista: O.S. concluídas);
+// "todas" = OS novas, visíveis para todos.
 const API_URL = 'https://marcosboeira-001-site1.ltempurl.com';
 
 export type EscopoNotificacoes = 'minhas' | 'todas';
@@ -12,7 +13,7 @@ export type NotificacaoOS = {
   tituloOrdem: string;
   statusOrdem: string;
   prioridadeOrdem: string;
-  tipo: 'atribuida' | 'reatribuida' | string;
+  tipo: 'atribuida' | 'reatribuida' | 'concluida' | string;
   mensagem: string;
   dataCriacao: string;
   lida: boolean;

@@ -49,6 +49,14 @@ export type OrdemServico = {
   tecnicoExecutorId?: number | null;
   tecnicoExecutorNome?: string | null;
   podeConcluir?: boolean;
+  // Revisão do projetista na O.S. concluída (arquivar ou devolver como pendente)
+  podeArquivar?: boolean;
+  podeMarcarPendencia?: boolean;
+  dataArquivamento?: string | null;
+  // Feedback (nota de 1 a 5): qualquer usuário avalia depois que a O.S. é arquivada
+  podeAvaliar?: boolean;
+  mediaFeedback?: number | null;
+  totalFeedbacks?: number;
 };
 
 // ==========================================
@@ -596,4 +604,147 @@ export async function enviarFotoOrdem(
     nome,
     tipo
   );
+}
+
+// ==========================================
+// PATCH - ARQUIVAR O.S. (projetista)
+// ==========================================
+// Endpoint: PATCH /api/ordensservico/{id}/arquivar
+// Só o projetista, e só O.S. concluída.
+// ==========================================
+export type ResultadoArquivamento = {
+  mensagem: string;
+  id: number;
+  status: 'Arquivada';
+  dataArquivamento: string;
+};
+
+export async function arquivarOrdemServico(id: number): Promise<ResultadoArquivamento> {
+  validarId(id);
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/arquivar`, {
+    method: 'PATCH',
+    headers,
+  });
+  if (resposta.status === 404 || resposta.status === 405) {
+    const dados = await resposta.clone().json().catch(() => null);
+    if (!dados?.mensagem) {
+      throw new Error('O servidor ainda não permite arquivar pelo app. Publique a versão nova do site.');
+    }
+  }
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || resultado.id !== id || resultado.status !== 'Arquivada' ||
+      typeof resultado.mensagem !== 'string') {
+    throw new Error('A API não confirmou o arquivamento. Atualize a ordem.');
+  }
+  return resultado;
+}
+
+// ==========================================
+// PATCH - MARCAR PENDÊNCIA (projetista)
+// ==========================================
+// Endpoint: PATCH /api/ordensservico/{id}/pendencia
+// Body: { observacao } - o que faltou ou foi mal executado.
+// A O.S. volta para o técnico com status Pendente.
+// ==========================================
+export type ResultadoPendencia = {
+  mensagem: string;
+  id: number;
+  status: 'Pendente';
+  observacaoPendencia: string;
+  dataPendencia: string;
+};
+
+export async function marcarPendenciaOrdem(id: number, observacao: string): Promise<ResultadoPendencia> {
+  validarId(id);
+  const texto = observacao.trim();
+  if (!texto) throw new Error('Descreva o que faltou ou foi mal executado.');
+  if (texto.length > 1000) throw new Error('A pendência deve ter até 1000 caracteres.');
+
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/pendencia`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ observacao: texto }),
+  });
+  if (resposta.status === 404 || resposta.status === 405) {
+    const dados = await resposta.clone().json().catch(() => null);
+    if (!dados?.mensagem) {
+      throw new Error('O servidor ainda não permite marcar pendência pelo app. Publique a versão nova do site.');
+    }
+  }
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || resultado.id !== id || resultado.status !== 'Pendente' ||
+      typeof resultado.mensagem !== 'string') {
+    throw new Error('A API não confirmou a pendência. Atualize a ordem.');
+  }
+  return resultado;
+}
+
+// ==========================================
+// FEEDBACK DO SERVIÇO (nota de 1 a 5 + comentário)
+// ==========================================
+// GET  /api/ordensservico/{id}/feedbacks
+// POST /api/ordensservico/{id}/feedbacks  { nota, comentario }
+// Um feedback por usuário: enviar de novo atualiza o anterior.
+// ==========================================
+export type FeedbackOrdem = {
+  id: number;
+  usuarioId: number;
+  usuarioNome: string;
+  nota: number;
+  comentario: string;
+  dataCriacaoUtc: string;
+  dataAtualizacaoUtc: string | null;
+  meu: boolean;
+};
+
+export type ListaFeedbacks = {
+  ordemServicoId: number;
+  podeAvaliar: boolean;
+  media: number | null;
+  total: number;
+  feedbacks: FeedbackOrdem[];
+};
+
+export async function buscarFeedbacks(id: number): Promise<ListaFeedbacks> {
+  validarId(id);
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/feedbacks`, { headers });
+  await verificarResposta(resposta);
+  const dados = await resposta.json().catch(() => null);
+  return {
+    ordemServicoId: id,
+    podeAvaliar: dados?.podeAvaliar === true,
+    media: typeof dados?.media === 'number' ? dados.media : null,
+    total: Number(dados?.total) || 0,
+    feedbacks: Array.isArray(dados?.feedbacks) ? dados.feedbacks : [],
+  };
+}
+
+export async function enviarFeedback(
+  id: number,
+  nota: number,
+  comentario: string
+): Promise<{ mensagem: string }> {
+  validarId(id);
+  if (!Number.isInteger(nota) || nota < 1 || nota > 5) throw new Error('Escolha uma nota de 1 a 5 estrelas.');
+  const texto = comentario.trim();
+  if (!texto) throw new Error('Escreva um comentário sobre o serviço.');
+  if (texto.length > 1000) throw new Error('O comentário deve ter até 1000 caracteres.');
+
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/feedbacks`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nota, comentario: texto }),
+  });
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || typeof resultado.mensagem !== 'string') {
+    throw new Error('A API não confirmou o feedback. Tente novamente.');
+  }
+  return resultado;
 }

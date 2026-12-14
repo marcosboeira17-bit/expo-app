@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import GaleriaFotos from '../components/GaleriaFotos';
 import LocalizacaoOrdem from '../components/LocalizacaoOrdem';
+import FeedbackOrdem from '../components/FeedbackOrdem';
 import * as ImagePicker from 'expo-image-picker';
 import {
   View,
@@ -24,6 +25,8 @@ import {
   iniciarOrdemServico,
   concluirOrdemServico,
   editarOrdemConcluida,
+  arquivarOrdemServico,
+  marcarPendenciaOrdem,
   enviarFotoOrdem,
   type OrdemServico,
 } from '../services/ordensServico';
@@ -101,6 +104,12 @@ export default function OrdemDetalhesScreen() {
   const [caixaEdicao, setCaixaEdicao] = useState('');
   const [erroEdicao, setErroEdicao] = useState<string | null>(null);
 
+  // Revisão do projetista na O.S. concluída: arquivar ou devolver como pendente.
+  const [revisao, setRevisao] = useState<'arquivar' | 'pendencia' | null>(null);
+  const [observacaoPendencia, setObservacaoPendencia] = useState('');
+  const [salvandoRevisao, setSalvandoRevisao] = useState(false);
+  const [erroRevisao, setErroRevisao] = useState<string | null>(null);
+
   // Evita envios duplicados e respostas de uma tela que já perdeu o foco.
   const sessaoTela = useRef(0);
   const operacao = useRef<number | null>(null);
@@ -128,6 +137,10 @@ export default function OrdemDetalhesScreen() {
         setEditando(false);
         setSalvandoEdicao(false);
         setErroEdicao(null);
+        setRevisao(null);
+        setObservacaoPendencia('');
+        setSalvandoRevisao(false);
+        setErroRevisao(null);
 
         try {
           const numero = Number(id);
@@ -294,6 +307,59 @@ export default function OrdemDetalhesScreen() {
     }
   }
 
+  async function confirmarRevisao() {
+    if (!ordem || ordem.status !== 'Concluida' || !revisao || operacao.current !== null) return;
+    const acao = revisao;
+    const texto = observacaoPendencia.trim();
+    if (acao === 'pendencia' && !texto) {
+      setErroRevisao('Descreva o que faltou ou foi mal executado.');
+      return;
+    }
+    const ordemId = ordem.id;
+    const sessao = sessaoTela.current;
+    operacao.current = sessao;
+    setSalvandoRevisao(true);
+    setErroRevisao(null);
+    setSucesso(null);
+    try {
+      if (acao === 'arquivar') {
+        const resultado = await arquivarOrdemServico(ordemId);
+        if (sessaoTela.current !== sessao) return;
+        setOrdem(anterior => anterior?.id === ordemId ? {
+          ...anterior,
+          status: resultado.status,
+          dataArquivamento: resultado.dataArquivamento,
+          podeArquivar: false,
+          podeMarcarPendencia: false,
+        } : anterior);
+        setSucesso(`${resultado.mensagem} Agora todos podem dar feedback.`);
+      } else {
+        const resultado = await marcarPendenciaOrdem(ordemId, texto);
+        if (sessaoTela.current !== sessao) return;
+        setOrdem(anterior => anterior?.id === ordemId ? {
+          ...anterior,
+          status: resultado.status,
+          observacaoPendencia: resultado.observacaoPendencia,
+          dataPendencia: resultado.dataPendencia,
+          podeArquivar: false,
+          podeMarcarPendencia: false,
+          podeAvaliar: false,
+          podeEditar: false,
+        } : anterior);
+        setSucesso(resultado.mensagem);
+      }
+      setRevisao(null);
+      setObservacaoPendencia('');
+    } catch (e) {
+      if (sessaoTela.current === sessao) {
+        setErroRevisao(e instanceof Error ? e.message : 'Não foi possível salvar a revisão.');
+      }
+    } finally {
+      if (operacao.current === sessao) operacao.current = null;
+      if (sessaoTela.current === sessao) setSalvandoRevisao(false);
+    }
+  }
+
   function solicitarConclusao() {
     if (!ordem || (ordem.status !== 'EmAndamento' && ordem.status !== 'Pendente') || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
     setSucesso(null);
@@ -370,8 +436,8 @@ export default function OrdemDetalhesScreen() {
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
-          style={[styles.voltar, (iniciando || concluindo) && styles.desabilitado]}
-          disabled={iniciando || concluindo}
+          style={[styles.voltar, (iniciando || concluindo || salvandoRevisao) && styles.desabilitado]}
+          disabled={iniciando || concluindo || salvandoRevisao}
           accessibilityLabel="Voltar"
         >
           <Ionicons name="arrow-back" size={24} color="#fff" />
@@ -498,6 +564,82 @@ export default function OrdemDetalhesScreen() {
                         onPress={() => void salvarEdicao()}>
                         {salvandoEdicao ? <ActivityIndicator color="#fff" /> :
                           <Text style={styles.botaoTexto}>Salvar</Text>}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* REVISÃO DO PROJETISTA — O.S. concluída: arquivar ou marcar pendência */}
+            {ordem.status === 'Concluida' && (ordem.podeArquivar === true || ordem.podeMarcarPendencia === true) && (
+              <View style={styles.fechamento}>
+                <Text style={styles.confirmacaoTitulo}>Revisão do projetista</Text>
+                <Text style={styles.confirmacaoTexto}>
+                  Confira o serviço. Se estiver correto, arquive a O.S. Se ficou mal executado, marque como pendente e ela volta para o técnico.
+                </Text>
+                {revisao === null ? (
+                  <View style={styles.acoesConfirmacao}>
+                    {ordem.podeArquivar === true && (
+                      <TouchableOpacity
+                        style={[styles.botaoIniciar, styles.botaoConfirmar, styles.botaoArquivar]}
+                        onPress={() => { setErroRevisao(null); setSucesso(null); setRevisao('arquivar'); }}
+                        accessibilityRole="button">
+                        <Ionicons name="archive-outline" size={20} color="#fff" />
+                        <Text style={styles.botaoTexto}>Arquivar</Text>
+                      </TouchableOpacity>
+                    )}
+                    {ordem.podeMarcarPendencia === true && (
+                      <TouchableOpacity
+                        style={[styles.botaoIniciar, styles.botaoConfirmar, styles.botaoPendencia]}
+                        onPress={() => { setErroRevisao(null); setSucesso(null); setRevisao('pendencia'); }}
+                        accessibilityRole="button">
+                        <Ionicons name="alert-circle-outline" size={20} color="#fff" />
+                        <Text style={styles.botaoTexto}>Marcar pendente</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : (
+                  <View style={styles.confirmacao}>
+                    <Text style={styles.confirmacaoTitulo}>
+                      {revisao === 'arquivar' ? 'Arquivar esta O.S.?' : 'Devolver como pendente?'}
+                    </Text>
+                    {revisao === 'arquivar' ? (
+                      <Text style={styles.confirmacaoTexto}>
+                        A O.S. sai da lista de ativas e fica em Arquivadas para consulta.
+                      </Text>
+                    ) : (
+                      <>
+                        <Text style={styles.confirmacaoTexto}>Descreva o que faltou ou foi mal executado (obrigatório).</Text>
+                        <TextInput
+                          style={styles.campoServico}
+                          value={observacaoPendencia}
+                          onChangeText={setObservacaoPendencia}
+                          placeholder="Ex.: faltou identificar a caixa e organizar o cabo..."
+                          placeholderTextColor="#64748b"
+                          multiline
+                          maxLength={1000}
+                          editable={!salvandoRevisao}
+                          accessibilityLabel="Pendência"
+                        />
+                      </>
+                    )}
+                    {erroRevisao && <Text style={[styles.erroInicioTexto, { marginTop: 12 }]}>{erroRevisao}</Text>}
+                    <View style={styles.acoesConfirmacao}>
+                      <TouchableOpacity
+                        style={styles.botaoCancelar}
+                        disabled={salvandoRevisao}
+                        onPress={() => { setRevisao(null); setErroRevisao(null); }}>
+                        <Text style={styles.cancelarTexto}>Cancelar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.botaoIniciar, styles.botaoConfirmar,
+                          revisao === 'arquivar' ? styles.botaoArquivar : styles.botaoPendencia,
+                          salvandoRevisao && styles.desabilitado]}
+                        disabled={salvandoRevisao}
+                        onPress={() => void confirmarRevisao()}>
+                        {salvandoRevisao ? <ActivityIndicator color="#fff" /> :
+                          <Text style={styles.botaoTexto}>Confirmar</Text>}
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -638,6 +780,9 @@ export default function OrdemDetalhesScreen() {
             <Text style={styles.secao}>Datas</Text>
             <Campo titulo="Data de abertura" valor={formatarData(ordem.dataAbertura)} />
             <Campo titulo="Data de conclusão" valor={formatarData(ordem.dataConclusao)} />
+            {(ordem.status === 'Arquivada' || ordem.dataArquivamento) && (
+              <Campo titulo="Data de arquivamento" valor={formatarData(ordem.dataArquivamento ?? null)} />
+            )}
           </View>
 
           {/* RESPONSÁVEIS */}
@@ -650,6 +795,11 @@ export default function OrdemDetalhesScreen() {
             <Campo titulo="Operador" valor={ordem.operadorNome ?? ordem.operadorId} />
             <Campo titulo="Projetista" valor={ordem.projetistaNome ?? ordem.projetistaId} />
           </View>
+
+          {/* FEEDBACK (nota de 1 a 5) — só depois de arquivada; aí todos avaliam */}
+          {ordem.status === 'Arquivada' && (
+            <FeedbackOrdem key={`feedback-${ordem.id}-${ordem.status}`} ordemServicoId={ordem.id} />
+          )}
 
           {/* EVIDÊNCIAS FOTOGRÁFICAS — componente original, sem alterações */}
           <GaleriaFotos key={`${ordem.id}-${versaoGaleria}`} ordemServicoId={ordem.id} />
@@ -702,6 +852,8 @@ const styles = StyleSheet.create({
   fechamento: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderColor: '#e2e8f0' },
   campoServico: { minHeight: 110, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 12, backgroundColor: '#fff', color: '#0f172a', fontSize: 15, textAlignVertical: 'top' },
   botaoConcluir: { backgroundColor: '#15803d' },
+  botaoArquivar: { backgroundColor: '#475569' },
+  botaoPendencia: { backgroundColor: '#b91c1c' },
   campoTexto: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 8, backgroundColor: '#fff', color: '#0f172a', fontSize: 15 },
   fotosTitulo: { color: AZUL, fontSize: 15, fontWeight: 'bold', marginTop: 18 },
   acoesFotos: { flexDirection: 'row', gap: 10, marginTop: 12 },
