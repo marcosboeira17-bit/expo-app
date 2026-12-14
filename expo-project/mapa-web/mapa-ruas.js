@@ -72,6 +72,10 @@
       '.mr-aviso{position:absolute;left:50%;transform:translateX(-50%);bottom:28px;z-index:1;background:rgba(0,0,0,.7);color:#fff;font-size:13px;padding:6px 12px;border-radius:14px;display:none;max-width:90%;text-align:center}',
       '.mr-carregando{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;background:rgba(29,34,48,.7);color:#fff;font-size:15px}',
       '.mr-carregando.ativo{display:flex}',
+      '.mr-compacto .mr-cartao{bottom:8px;left:6px;right:6px;padding:10px 12px;max-height:calc(100% - 62px);overflow-y:auto}',
+      '.mr-compacto .mr-cartao h3{font-size:16px}',
+      '.mr-compacto .mr-cartao p{font-size:13px}',
+      '.mr-botao.escolher{background:#0d47a1}',
       '.mr-vazio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#cfd6e6;padding:30px;font-size:15px}'
     ].join('\n');
     var s = document.createElement('style');
@@ -187,6 +191,8 @@
 
     var raiz = opcoes.elemento;
     raiz.classList.add('mr-raiz');
+    // Compacto: mapa pequeno (ex.: Nova O.S. do app); o cartão rola dentro do mapa.
+    if (opcoes.compacto) raiz.classList.add('mr-compacto');
     raiz.innerHTML = '';
 
     var divMapa = el('div', 'mr-mapa');
@@ -223,7 +229,8 @@
     var dadosAtuais = null;
     // Ponto para destacar ao abrir (ex.: localização salva numa O.S.).
     var ponto = opcoes.ponto && isFinite(opcoes.ponto.lat) && isFinite(opcoes.ponto.lon) ? opcoes.ponto : null;
-    var enquadrado = !!ponto;
+    // enquadrar: false não move o mapa quando as ruas chegam (ex.: abre na posição do GPS).
+    var enquadrado = !!ponto || opcoes.enquadrar === false;
     function cidadePorId(id) { return cidades.filter(function (c) { return c.id === id; })[0]; }
     function nomeCidade(p) {
       var c = cidadePorId(p && p.cidadeId);
@@ -481,6 +488,14 @@
           acao: function () { abrirLink('https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon); }
         });
       }
+      if (opcoes.aoEscolherCaixa) {
+        // Ex.: Nova O.S. do app: o técnico escolhe a caixa direto no mapa.
+        botoes.unshift({
+          texto: opcoes.textoEscolherCaixa || 'Usar esta caixa',
+          classe: 'escolher',
+          acao: function () { opcoes.aoEscolherCaixa(p, coord); fecharCartao(); }
+        });
+      }
       abrirCartao({ titulo: tituloCaixa(p, ' - '), linhas: linhas, botoes: botoes });
       destacarCaixa(p.id);
     }
@@ -612,7 +627,7 @@
       if (info.botoes && info.botoes.length) {
         var linhaBotoes = el('div', 'mr-botoes');
         info.botoes.forEach(function (b) {
-          var bt = el('button', 'mr-botao secundario', b.texto);
+          var bt = el('button', 'mr-botao ' + (b.classe || 'secundario'), b.texto);
           bt.type = 'button';
           bt.onclick = b.acao;
           linhaBotoes.appendChild(bt);
@@ -770,6 +785,8 @@
       mostrarAviso: mostrarAviso,
       recarregar: function () { carregarCidades(cidades); },
       recarregarCaixas: carregarCaixas,
+      // Controle "minha localização" (null quando opcoes.localizacao está desligado).
+      localizador: localizador || null,
       dados: function () { return dadosAtuais; }
     };
   }

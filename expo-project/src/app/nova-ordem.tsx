@@ -11,6 +11,8 @@ import { buscarTecnicos, criarOrdemServico, enviarFotoOrdem } from '../services/
 import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
+import MapinhaNovaOrdem from '../components/MapinhaNovaOrdem';
+import { buscarRedesCaixas, chaveBusca } from '../services/redesCaixas';
 import type { PontoGps } from '../services/localizacao';
 type Opcao = { label: string; value: string };
 const AZUL = '#0d47a1';
@@ -146,6 +148,18 @@ export default function NovaOrdemScreen() {
     tipo: 'sucesso' | 'aviso' | 'erro';
     irParaOrdens?: boolean;
   } | null>(null);
+
+  // Caixa escolhida no mapinha: a rede vem da lista de redes/caixas do mapa.
+  async function escolherCaixaDoMapa(nome: string) {
+    try {
+      const dados = await buscarRedesCaixas();
+      const c = dados.caixas.find(x => chaveBusca(x.nome) === chaveBusca(nome));
+      setCaixa(c?.nome ?? nome);
+      setRede(c?.rede ?? '');
+    } catch {
+      setCaixa(nome);
+    }
+  }
 
   function avisar(titulo: string, texto: string) {
     setMensagem({ titulo, texto, tipo: 'erro' });
@@ -315,6 +329,18 @@ export default function NovaOrdemScreen() {
           <Campo label="Descrição do problema *" value={descricao} onChangeText={setDescricao} multiline placeholder="Descreva o serviço necessário" />
           <Campo label="Observações / Solicitação" value={observacoes} onChangeText={setObservacoes} multiline />
         </Secao>
+
+        {Platform.OS !== 'web' && (
+        <Secao titulo="Mapa: onde você está" icone="map-outline">
+          <MapinhaNovaOrdem
+            caixa={caixa}
+            onEscolherCaixa={nome => void escolherCaixaDoMapa(nome)}
+            localizacao={localizacao}
+            onUsarLocalizacao={setLocalizacao}
+            desabilitado={salvando || ordemCriadaId !== null}
+          />
+        </Secao>
+        )}
 
         <Secao titulo="Rede e prazo" icone="git-network-outline">
           <CampoRedeCaixa

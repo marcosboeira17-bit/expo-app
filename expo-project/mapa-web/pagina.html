@@ -94,9 +94,14 @@
     });
   }
 
+  var caixasRecebidas = [];
+
   window.receberCaixas = function (geojson) {
+    caixasRecebidas = (geojson && geojson.features) || [];
     var p = esperaCaixas; esperaCaixas = null;
     if (p) p.resolve(geojson);
+    // As caixas chegaram depois do GPS: atualiza a lista das mais perto.
+    if (ultimaPosicao) setTimeout(function () { enviarPerto(true); }, 0);
   };
 
   window.erroCaixas = function (mensagem) {
@@ -106,9 +111,52 @@
 
   var api = null;
 
+  // ===== Caixas mais perto do técnico (mapinha da Nova O.S.) =====
+  function distanciaM(lat1, lon1, lat2, lon2) {
+    var r = 6371000, rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * r * Math.asin(Math.sqrt(a));
+  }
+
+  function caixasPerto(lat, lon) {
+    return caixasRecebidas
+      .filter(function (f) {
+        var p = f.properties || {};
+        return p.nome && p.tipo !== 'Reserva' && f.geometry && f.geometry.coordinates;
+      })
+      .map(function (f) {
+        var c = f.geometry.coordinates, p = f.properties;
+        return { nome: p.nome, tipo: p.tipo, naoInstalada: !!p.naoInstalada, distancia: Math.round(distanciaM(lat, lon, c[1], c[0])) };
+      })
+      .filter(function (c) { return c.distancia <= 600; })
+      .sort(function (a, b) { return a.distancia - b.distancia; })
+      .slice(0, 4);
+  }
+
+  var ultimaPosicao = null;
+  var ultimaEnviada = null;
+  function enviarPerto(forcar) {
+    if (!ultimaPosicao) return;
+    var c = ultimaPosicao;
+    // Só manda de novo se o técnico andou uns 25 m (evita a lista pulando).
+    if (!forcar && ultimaEnviada && distanciaM(c.lat, c.lon, ultimaEnviada.lat, ultimaEnviada.lon) < 25) return;
+    ultimaEnviada = c;
+    enviar({ tipo: 'localizado', lat: c.lat, lon: c.lon, precisao: c.precisao, perto: caixasPerto(c.lat, c.lon) });
+  }
+
   // Chamadas pelo app (injectJavaScript).
-  window.iniciarMapa = function (cidades, aviso, ponto) {
+  // extras (opcional): { compacto, escolherCaixa, iniciarNaLocalizacao }
+  window.iniciarMapa = function (cidades, aviso, ponto, extras) {
+    extras = extras || {};
     api = MapaRuas.criar({
+      compacto: !!extras.compacto,
+      enquadrar: !extras.iniciarNaLocalizacao,
+      aoEscolherCaixa: extras.escolherCaixa
+        ? function (p) { enviar({ tipo: 'escolherCaixa', nome: p.nome }); }
+        : null,
+      textoEscolherCaixa: 'Usar esta caixa na O.S.',
       elemento: document.getElementById('mapa'),
       cidades: cidades,
       carregarCidade: carregarCidade,
@@ -121,6 +169,18 @@
       textoSemCidades: 'O mapa ainda não foi importado. Peça ao administrador para importar as ruas no sistema web.'
     });
     if (aviso) api.mostrarAviso(aviso, 6);
+
+    if (api.localizador) {
+      api.localizador.on('geolocate', function (pos) {
+        ultimaPosicao = { lat: pos.coords.latitude, lon: pos.coords.longitude, precisao: Math.round(pos.coords.accuracy || 0) };
+        enviarPerto(false);
+      });
+      if (extras.iniciarNaLocalizacao && api.mapa) {
+        // Abre já na posição do técnico (o botão ◎ fica ligado, seguindo o GPS).
+        var ligar = function () { try { api.localizador.trigger(); } catch (e) { } };
+        if (api.mapa.loaded()) ligar(); else api.mapa.once('load', ligar);
+      }
+    }
   };
 
   window.receberCidade = function (id, geojson) {
