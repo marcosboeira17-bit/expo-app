@@ -1,12 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image,
-  ActivityIndicator, KeyboardAvoidingView, Platform, Modal,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, Image,
+  ActivityIndicator, Platform, Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { buscarTecnicos, criarOrdemServico, enviarFotoOrdem } from '../services/ordensServico';
 import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
@@ -309,7 +310,7 @@ export default function NovaOrdemScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity onPress={() => router.back()} disabled={salvando}>
           <Ionicons name="arrow-back" size={24} color="#fff" />
@@ -320,7 +321,7 @@ export default function NovaOrdemScreen() {
         </View>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 30 }]}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" bottomOffset={24} contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 30 }]}>
         <Secao titulo="Solicitação" icone="document-text-outline">
           <Campo label="Título *" value={titulo} onChangeText={setTitulo} placeholder="Título da solicitação" maxLength={100} />
           <Seletor label="Prioridade *" valor={prioridade} opcoes={PRIORIDADES} onSelecionar={setPrioridade} />
@@ -429,7 +430,7 @@ export default function NovaOrdemScreen() {
         <TouchableOpacity style={styles.botaoCancelar} onPress={() => router.back()} disabled={salvando}>
           <Text style={styles.botaoCancelarTexto}>Cancelar</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <Modal visible={mensagem !== null} transparent animationType="fade" onRequestClose={() => setMensagem(null)}>
         <View style={styles.modalFundo}>
@@ -457,7 +458,7 @@ export default function NovaOrdemScreen() {
           </View>
         </View>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

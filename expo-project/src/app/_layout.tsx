@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 
@@ -42,8 +43,10 @@ export default function RootLayout() {
     return () => { cancelado = true; assinatura?.remove(); };
   }, []);
 
+  // O KeyboardProvider faz as telas com formulário rolarem até o campo
+  // que está sendo preenchido, sem o teclado ficar por cima dele.
   return (
-    <>
+    <KeyboardProvider>
       {Platform.OS !== 'web' && <AnimatedSplashOverlay />}
 
       <Stack
@@ -52,6 +55,6 @@ export default function RootLayout() {
           animation: Platform.OS === 'web' ? 'none' : 'slide_from_right',
         }}
       />
-    </>
+    </KeyboardProvider>
   );
 }

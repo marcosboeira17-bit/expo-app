@@ -76,6 +76,16 @@
       '.mr-compacto .mr-cartao h3{font-size:16px}',
       '.mr-compacto .mr-cartao p{font-size:13px}',
       '.mr-botao.escolher{background:#0d47a1}',
+      '.mr-medir-bt{display:flex!important;align-items:center;justify-content:center}',
+      '.mr-medir-bt svg{width:20px;height:20px}',
+      '.mr-medir-bt.ativo{background:#ffd84d!important}',
+      '.mr-medida{position:absolute;left:10px;right:58px;bottom:28px;z-index:2;max-width:460px;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 4px 16px rgba(0,0,0,.4);display:none}',
+      '.mr-medida.aberto{display:block}',
+      '.mr-medida-total{font-size:22px;font-weight:700;color:#1f3a5f}',
+      '.mr-medida-info{font-size:13px;color:#5a6274;margin:2px 0 8px}',
+      '.mr-medida .mr-botoes .mr-botao{margin-top:0;padding:8px;font-size:14px}',
+      '.mr-botao.cinza{background:#8a93a6}',
+      '.mr-botao:disabled{opacity:.45;cursor:default}',
       '.mr-vazio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#cfd6e6;padding:30px;font-size:15px}'
     ].join('\n');
     var s = document.createElement('style');
@@ -222,6 +232,8 @@
     raiz.appendChild(cartao);
     raiz.appendChild(aviso);
     raiz.appendChild(carregando);
+    var painelMedida = el('div', 'mr-medida');
+    raiz.appendChild(painelMedida);
 
     var cidades = opcoes.cidades || [];
     // Todas as cidades aparecem juntas (sem filtro de cidade).
@@ -371,7 +383,10 @@
         clusterMaxZoom: 15,
         clusterRadius: 45
       });
-      mapa.addLayer({
+      // As camadas das caixas ficam por baixo da régua, se ela já existir.
+      var antes = mapa.getLayer('medida-linha') ? 'medida-linha' : undefined;
+      var addLayer = function (camada) { mapa.addLayer(camada, antes); };
+      addLayer({
         id: 'caixas-grupo', type: 'circle', source: 'caixas', filter: ['has', 'point_count'],
         paint: {
           'circle-color': '#2f9e6e',
@@ -380,12 +395,12 @@
           'circle-stroke-width': 5
         }
       });
-      mapa.addLayer({
+      addLayer({
         id: 'caixas-grupo-num', type: 'symbol', source: 'caixas', filter: ['has', 'point_count'],
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-allow-overlap': true },
         paint: { 'text-color': '#ffffff' }
       });
-      mapa.addLayer({
+      addLayer({
         id: 'caixas', type: 'circle', source: 'caixas', filter: ['!', ['has', 'point_count']],
         paint: {
           'circle-color': CORES_CAIXA,
@@ -395,7 +410,7 @@
           'circle-stroke-width': 2
         }
       });
-      mapa.addLayer({
+      addLayer({
         id: 'caixas-destaque', type: 'circle', source: 'caixas',
         filter: ['==', ['get', 'id'], -1],
         paint: {
@@ -405,7 +420,7 @@
           'circle-stroke-width': 3
         }
       });
-      mapa.addLayer({
+      addLayer({
         id: 'caixas-nomes', type: 'symbol', source: 'caixas', minzoom: 16, filter: ['!', ['has', 'point_count']],
         layout: {
           'text-field': ['get', 'nome'], 'text-font': ['Noto Sans Regular'], 'text-size': 11,
@@ -654,6 +669,7 @@
 
     // Toque numa rua: mostra nome, bairro e cidade.
     mapa.on('click', function (e) {
+      if (medindo) { adicionarPontoMedida(e.point, e.lngLat); return; }
       var p = e.point;
       var caixa = caixasVisiveis && mapa.getLayer('caixas')
         ? mapa.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ['caixas', 'caixas-grupo'] })
@@ -685,13 +701,160 @@
       });
     });
 
-    mapa.on('mouseenter', 'ruas', function () { mapa.getCanvas().style.cursor = 'pointer'; });
+    mapa.on('mouseenter', 'ruas', function () { if (!medindo) mapa.getCanvas().style.cursor = 'pointer'; });
     mapa.on('mousemove', function (e) {
-      if (!mapa.getLayer('caixas')) return;
+      if (medindo || !mapa.getLayer('caixas')) return;
       var sobre = mapa.queryRenderedFeatures(e.point, { layers: ['caixas', 'caixas-grupo'] }).length > 0;
       if (sobre) mapa.getCanvas().style.cursor = 'pointer';
     });
-    mapa.on('mouseleave', 'ruas', function () { mapa.getCanvas().style.cursor = ''; });
+    mapa.on('mouseleave', 'ruas', function () { if (!medindo) mapa.getCanvas().style.cursor = ''; });
+
+    // ===== Medir distância (régua) =====
+    // Liga no botão de régua; cada toque no mapa marca um ponto. Tocar perto de
+    // uma caixa usa o local exato da caixa. Mostra o total e cada trecho em metros.
+    var medindo = false;
+    var pontosMedida = []; // { coord: [lon, lat], nome }
+
+    function distanciaMetros(a, b) {
+      var R = 6371008.8, rad = Math.PI / 180;
+      var dLat = (b[1] - a[1]) * rad, dLon = (b[0] - a[0]) * rad;
+      var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+
+    function formatarDistancia(m) {
+      if (m < 1000) return (m < 10 ? m.toFixed(1).replace('.', ',') : String(Math.round(m))) + ' m';
+      return (m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ',') + ' km';
+    }
+
+    function totalMedida() {
+      var t = 0;
+      for (var i = 1; i < pontosMedida.length; i++) t += distanciaMetros(pontosMedida[i - 1].coord, pontosMedida[i].coord);
+      return t;
+    }
+
+    function garantirCamadasMedida() {
+      if (mapa.getSource('medida')) return;
+      mapa.addSource('medida', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      mapa.addLayer({
+        id: 'medida-linha', type: 'line', source: 'medida', filter: ['==', ['get', 'm'], 'linha'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffd84d', 'line-width': 3, 'line-dasharray': [2, 1.5] }
+      });
+      mapa.addLayer({
+        id: 'medida-pontos', type: 'circle', source: 'medida', filter: ['==', ['get', 'm'], 'ponto'],
+        paint: {
+          'circle-color': ['case', ['get', 'caixa'], '#ffd84d', '#ffffff'],
+          'circle-radius': 6,
+          'circle-stroke-color': '#1d2230',
+          'circle-stroke-width': 2
+        }
+      });
+      mapa.addLayer({
+        id: 'medida-trechos', type: 'symbol', source: 'medida', filter: ['==', ['get', 'm'], 'trecho'],
+        layout: {
+          'text-field': ['get', 'texto'], 'text-font': ['Noto Sans Regular'], 'text-size': 13,
+          'text-allow-overlap': true, 'text-ignore-placement': true
+        },
+        paint: { 'text-color': '#1d2230', 'text-halo-color': '#ffd84d', 'text-halo-width': 3 }
+      });
+    }
+
+    function desenharMedida() {
+      var features = [];
+      var coords = pontosMedida.map(function (p) { return p.coord; });
+      if (coords.length > 1) {
+        features.push({ type: 'Feature', properties: { m: 'linha' }, geometry: { type: 'LineString', coordinates: coords } });
+        for (var i = 1; i < coords.length; i++) {
+          features.push({
+            type: 'Feature',
+            properties: { m: 'trecho', texto: formatarDistancia(distanciaMetros(coords[i - 1], coords[i])) },
+            geometry: { type: 'Point', coordinates: [(coords[i - 1][0] + coords[i][0]) / 2, (coords[i - 1][1] + coords[i][1]) / 2] }
+          });
+        }
+      }
+      pontosMedida.forEach(function (p) {
+        features.push({ type: 'Feature', properties: { m: 'ponto', caixa: !!p.nome }, geometry: { type: 'Point', coordinates: p.coord } });
+      });
+      quandoPronto(function () {
+        garantirCamadasMedida();
+        mapa.getSource('medida').setData({ type: 'FeatureCollection', features: features });
+      });
+      desenharPainelMedida();
+    }
+
+    function desenharPainelMedida() {
+      painelMedida.innerHTML = '';
+      if (!medindo) { painelMedida.classList.remove('aberto'); return; }
+      var n = pontosMedida.length;
+      painelMedida.appendChild(el('div', 'mr-medida-total', n > 1 ? formatarDistancia(totalMedida()) : 'Medir distância'));
+      var info;
+      if (n === 0) info = 'Toque no mapa ou numa caixa para marcar o início.';
+      else if (n === 1) info = 'Início: ' + (pontosMedida[0].nome || 'ponto no mapa') + '. Toque no próximo ponto.';
+      else {
+        info = n + ' pontos · ' + (n - 1) + (n === 2 ? ' trecho' : ' trechos') + ' em linha reta';
+        var primeiro = pontosMedida[0].nome, ultimo = pontosMedida[n - 1].nome;
+        if (primeiro || ultimo) info += ' · ' + (primeiro || 'ponto') + ' → ' + (ultimo || 'ponto');
+      }
+      painelMedida.appendChild(el('div', 'mr-medida-info', info));
+      var linha = el('div', 'mr-botoes');
+      [
+        { texto: 'Desfazer', classe: ' secundario', desligado: n === 0, acao: function () { pontosMedida.pop(); desenharMedida(); } },
+        { texto: 'Limpar', classe: ' secundario', desligado: n === 0, acao: function () { pontosMedida = []; desenharMedida(); } },
+        { texto: 'Sair', classe: ' cinza', acao: function () { alternarMedida(false); } }
+      ].forEach(function (b) {
+        var bt = el('button', 'mr-botao' + b.classe, b.texto);
+        bt.type = 'button';
+        bt.disabled = !!b.desligado;
+        bt.onclick = b.acao;
+        linha.appendChild(bt);
+      });
+      painelMedida.appendChild(linha);
+      painelMedida.classList.add('aberto');
+    }
+
+    function adicionarPontoMedida(ponto, lngLat) {
+      var coord = [lngLat.lng, lngLat.lat], nome = null;
+      if (caixasVisiveis && mapa.getLayer('caixas')) {
+        var perto = mapa.queryRenderedFeatures([[ponto.x - 14, ponto.y - 14], [ponto.x + 14, ponto.y + 14]], { layers: ['caixas'] });
+        if (perto.length) {
+          coord = perto[0].geometry.coordinates.slice();
+          nome = perto[0].properties.nome || 'caixa';
+        }
+      }
+      pontosMedida.push({ coord: coord, nome: nome });
+      desenharMedida();
+    }
+
+    var botaoMedir = null;
+    function alternarMedida(ligar) {
+      medindo = ligar == null ? !medindo : ligar;
+      if (botaoMedir) {
+        botaoMedir.classList.toggle('ativo', medindo);
+        botaoMedir.title = medindo ? 'Parar de medir' : 'Medir distância';
+      }
+      pontosMedida = [];
+      if (medindo) fecharCartao();
+      mapa.getCanvas().style.cursor = medindo ? 'crosshair' : '';
+      desenharMedida();
+    }
+
+    mapa.addControl({
+      onAdd: function () {
+        var grupo = el('div', 'maplibregl-ctrl maplibregl-ctrl-group');
+        botaoMedir = el('button', 'mr-medir-bt');
+        botaoMedir.type = 'button';
+        botaoMedir.title = 'Medir distância';
+        botaoMedir.setAttribute('aria-label', 'Medir distância');
+        botaoMedir.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M3 16.5 16.5 3 21 7.5 7.5 21z"/><path d="M7 12.5l1.8 1.8M9.8 9.7l1.3 1.3M12.5 7l1.8 1.8M15.3 4.2l1.3 1.3"/></svg>';
+        botaoMedir.onclick = function () { alternarMedida(); };
+        grupo.appendChild(botaoMedir);
+        return grupo;
+      },
+      onRemove: function () {}
+    }, 'bottom-right');
 
     // Pesquisa por rua ou bairro (sem acento, várias palavras).
     function pesquisar() {
@@ -738,6 +901,7 @@
 
     function irPara(it) {
       listaResultados.classList.remove('aberto');
+      if (medindo) alternarMedida(false);
       campo.blur();
       if (it.tipo === 'c') {
         if (!tiposLigados[classeCaixa(it.props)]) alternarTipo(classeCaixa(it.props));
@@ -787,7 +951,8 @@
       recarregarCaixas: carregarCaixas,
       // Controle "minha localização" (null quando opcoes.localizacao está desligado).
       localizador: localizador || null,
-      dados: function () { return dadosAtuais; }
+      dados: function () { return dadosAtuais; },
+      medir: alternarMedida
     };
   }
 
