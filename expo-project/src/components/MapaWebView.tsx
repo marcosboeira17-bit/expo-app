@@ -4,6 +4,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 
 import { MAPA_HTML } from '../mapa/mapaHtml.generated';
+import type { ColegaTecnico } from '../services/localizacaoTecnicos';
 import { listarCidades, obterCaixas, obterRuasCidade, type CidadeMapa } from '../services/mapa';
 
 // ==========================================
@@ -26,11 +27,14 @@ export type OpcoesExtrasMapa = {
   escolherCaixa?: boolean;
   // Abre já na posição do aparelho (GPS) em vez da cidade inteira.
   iniciarNaLocalizacao?: boolean;
+  // Botão e bolinhas dos colegas técnicos (só técnicos, tela Mapa).
+  mostrarColegas?: boolean;
 };
 
 export default function MapaWebView({
   ponto = null,
   extras,
+  colegas,
   aoLocalizar,
   aoEscolherCaixa,
   dentroDeRolagem = false,
@@ -38,6 +42,8 @@ export default function MapaWebView({
 }: {
   ponto?: PontoMapa | null;
   extras?: OpcoesExtrasMapa;
+  // Posições dos colegas técnicos; mandadas ao mapa sempre que mudam.
+  colegas?: ColegaTecnico[];
   aoLocalizar?: (dados: Localizado) => void;
   aoEscolherCaixa?: (nome: string) => void;
   // true quando o mapa fica dentro de um ScrollView (Android: o mapa recebe o arrasto).
@@ -59,6 +65,15 @@ export default function MapaWebView({
     webview.current?.injectJavaScript(`${codigo};true;`);
   }, []);
 
+  // Colegas: guarda a lista mais recente e manda ao mapa quando ele estiver pronto.
+  const colegasJson = JSON.stringify(colegas ?? null);
+  const mapaIniciado = useRef(false);
+  const colegasAtuais = useRef('null');
+  useEffect(() => {
+    colegasAtuais.current = colegasJson;
+    if (mapaIniciado.current && colegasJson !== 'null') js(`window.receberColegas(${colegasJson})`);
+  }, [colegasJson, js]);
+
   const iniciar = useCallback(async () => {
     setCarregando(true);
     setErro(null);
@@ -67,6 +82,8 @@ export default function MapaWebView({
       cidades.current = lista.cidades;
       const aviso = lista.offline ? 'Sem internet: mostrando o mapa salvo no celular.' : '';
       js(`window.iniciarMapa(${JSON.stringify(lista.cidades)}, ${JSON.stringify(aviso)}, ${pontoJson}, ${extrasJson})`);
+      mapaIniciado.current = true;
+      if (colegasAtuais.current !== 'null') js(`window.receberColegas(${colegasAtuais.current})`);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível abrir o mapa.');
     } finally {

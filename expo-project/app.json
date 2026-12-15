@@ -45,7 +45,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O app usa sua localização para mostrar onde você está no mapa e para salvar o local da O.S."
+          "locationWhenInUsePermission": "O app usa sua localização para mostrar onde você está no mapa e para salvar o local da O.S.",
+          "locationAlwaysAndWhenInUsePermission": "Com \"Compartilhar minha localização\" ligado, os outros técnicos veem onde você está no mapa, mesmo com o app fechado.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ]
     ],

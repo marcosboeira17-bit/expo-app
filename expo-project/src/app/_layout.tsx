@@ -6,6 +6,9 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AvisoTempoReal from '@/components/AvisoTempoReal';
+// Importado aqui (no carregamento do app) para a tarefa de localização em
+// segundo plano existir também quando o Android acorda o app fechado.
+import { retomarCompartilhamento } from '@/services/localizacaoTecnicos';
 
 // A splash nativa não deve bloquear a navegação no navegador.
 if (Platform.OS !== 'web') {
@@ -15,6 +18,10 @@ if (Platform.OS !== 'web') {
 export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
+
+    // Se o técnico deixou a localização ligada, volta a compartilhar
+    // (ex.: depois de reiniciar o celular).
+    void retomarCompartilhamento().catch(() => undefined);
 
     void import('@/services/notificacoes')
       .then(({ configurarNotificacoes }) => configurarNotificacoes())

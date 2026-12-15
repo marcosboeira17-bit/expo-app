@@ -86,6 +86,14 @@
       '.mr-medida .mr-botoes .mr-botao{margin-top:0;padding:8px;font-size:14px}',
       '.mr-botao.cinza{background:#8a93a6}',
       '.mr-botao:disabled{opacity:.45;cursor:default}',
+      '.mr-colega{display:flex;flex-direction:column;align-items:center;cursor:pointer}',
+      '.mr-colega-ic{width:30px;height:30px;border-radius:50%;background:#ff8f00;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}',
+      '.mr-colega-nome{margin-top:2px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;white-space:nowrap}',
+      '.mr-colega.antigo{opacity:.6}',
+      '.mr-colegas-bt{display:flex!important;align-items:center;justify-content:center;position:relative}',
+      '.mr-colegas-bt svg{width:20px;height:20px}',
+      '.mr-colegas-bt b{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:8px;background:#ff8f00;color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 3px;box-sizing:border-box}',
+      '.mr-cartao .mr-resultado{padding:8px 4px}',
       '.mr-vazio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#cfd6e6;padding:30px;font-size:15px}'
     ].join('\n');
     var s = document.createElement('style');
@@ -1006,6 +1014,115 @@
       else quandoPronto(function () { destacarCaixa(it.props.id); });
     }
 
+    // ===== Colegas técnicos (localização compartilhada, só no app) =====
+    // Bolinha laranja com as iniciais e o primeiro nome. Tocar abre o cartão
+    // com "Como chegar". O botão de pessoas lista quem está no mapa.
+    var colegas = [];
+    var marcadoresColegas = {};
+    var botaoColegas = null;
+
+    function minutosDesde(iso) {
+      var t = Date.parse(iso);
+      return isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 60000)) : null;
+    }
+    function textoTempo(c) {
+      var m = minutosDesde(c.data);
+      if (m === null) return '';
+      return m < 1 ? 'agora' : m === 1 ? 'há 1 minuto' : 'há ' + m + ' minutos';
+    }
+    function iniciais(nome) {
+      var partes = String(nome || '?').trim().split(/\s+/);
+      return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
+    }
+    function cartaoColega(c) {
+      var lat = Number(c.latitude).toFixed(6), lon = Number(c.longitude).toFixed(6);
+      var linhas = ['Técnico · posição ' + textoTempo(c)];
+      if (c.precisao) linhas.push('Precisão: cerca de ' + Math.round(c.precisao) + ' m');
+      abrirCartao({
+        titulo: c.nome,
+        linhas: linhas,
+        botoes: [{
+          texto: 'Como chegar',
+          acao: function () { abrirLink('https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon); }
+        }]
+      });
+    }
+    function irParaColega(c) {
+      if (medindo) alternarMedida(false);
+      mapa.flyTo({ center: [c.longitude, c.latitude], zoom: Math.max(mapa.getZoom(), 17) });
+      cartaoColega(c);
+    }
+    function abrirListaColegas() {
+      if (!colegas.length) {
+        abrirCartao({
+          titulo: 'Técnicos no mapa',
+          linhas: ['Nenhum colega compartilhando a localização agora.']
+        });
+        return;
+      }
+      abrirCartao({ titulo: 'Técnicos no mapa', linhas: [] });
+      colegas.forEach(function (c) {
+        var linha = el('div', 'mr-resultado');
+        linha.appendChild(el('b', null, c.nome));
+        linha.appendChild(el('small', null, 'Posição ' + textoTempo(c)));
+        linha.onclick = function () { irParaColega(c); };
+        cartao.appendChild(linha);
+      });
+    }
+    function atualizarBotaoColegas() {
+      if (!botaoColegas) return;
+      var badge = botaoColegas.querySelector('b');
+      badge.textContent = String(colegas.length);
+      badge.style.display = colegas.length ? '' : 'none';
+    }
+    // lista: [{ usuarioId, nome, latitude, longitude, precisao, data }]
+    function definirColegas(lista) {
+      colegas = (lista || []).filter(function (c) { return isFinite(c.latitude) && isFinite(c.longitude); });
+      var vistos = {};
+      colegas.forEach(function (c) {
+        var id = String(c.usuarioId);
+        vistos[id] = true;
+        var m = marcadoresColegas[id];
+        if (!m) {
+          var div = el('div', 'mr-colega');
+          div.appendChild(el('span', 'mr-colega-ic'));
+          div.appendChild(el('span', 'mr-colega-nome'));
+          m = marcadoresColegas[id] = { marcador: new maplibregl.Marker({ element: div, anchor: 'top' }), div: div, dados: c };
+          div.addEventListener('click', function (e) {
+            e.stopPropagation();
+            irParaColega(m.dados);
+          });
+        }
+        m.dados = c;
+        m.div.firstChild.textContent = iniciais(c.nome);
+        m.div.lastChild.textContent = String(c.nome).trim().split(/\s+/)[0];
+        m.div.classList.toggle('antigo', (minutosDesde(c.data) || 0) >= 5);
+        m.div.title = c.nome + ' · ' + textoTempo(c);
+        m.marcador.setLngLat([c.longitude, c.latitude]).addTo(mapa);
+      });
+      Object.keys(marcadoresColegas).forEach(function (id) {
+        if (!vistos[id]) { marcadoresColegas[id].marcador.remove(); delete marcadoresColegas[id]; }
+      });
+      atualizarBotaoColegas();
+    }
+    if (opcoes.mostrarColegas) {
+      mapa.addControl({
+        onAdd: function () {
+          var grupo = el('div', 'maplibregl-ctrl maplibregl-ctrl-group');
+          botaoColegas = el('button', 'mr-colegas-bt');
+          botaoColegas.type = 'button';
+          botaoColegas.title = 'Técnicos no mapa';
+          botaoColegas.setAttribute('aria-label', 'Técnicos no mapa');
+          botaoColegas.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.6-.3 4.6 1.3 5 4.3"/></svg><b style="display:none">0</b>';
+          botaoColegas.onclick = abrirListaColegas;
+          grupo.appendChild(botaoColegas);
+          return grupo;
+        },
+        onRemove: function () {}
+      }, 'bottom-right');
+    }
+
     return {
       mapa: mapa,
       mostrarAviso: mostrarAviso,
@@ -1017,7 +1134,8 @@
       coordenadaCaixa: coordenadaCaixa,
       irParaCaixa: irParaCaixa,
       dados: function () { return dadosAtuais; },
-      medir: alternarMedida
+      medir: alternarMedida,
+      definirColegas: definirColegas
     };
   }
 

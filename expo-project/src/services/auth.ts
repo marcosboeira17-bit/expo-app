@@ -67,6 +67,10 @@ export async function removerToken(): Promise<void> {
   }
   encerrandoSessao = true;
   try {
+    // Para de compartilhar a localização (precisa do token para sair do mapa).
+    await import('./localizacaoTecnicos')
+      .then((m) => m.desligarCompartilhamento())
+      .catch(() => undefined);
     if (operacaoPush) await operacaoPush.catch(() => undefined);
     const jwt = await obterToken();
     if (jwt) {

@@ -167,6 +167,7 @@
       carregarFonte: carregarFonte,
       podeEditar: false,
       localizacao: true,
+      mostrarColegas: !!extras.mostrarColegas,
       ponto: ponto || null,
       textoSemCidades: 'O mapa ainda não foi importado. Peça ao administrador para importar as ruas no sistema web.'
     });
@@ -183,6 +184,11 @@
         if (api.mapa.loaded()) ligar(); else api.mapa.once('load', ligar);
       }
     }
+  };
+
+  // Colegas técnicos que compartilham a localização (tela Mapa do app).
+  window.receberColegas = function (lista) {
+    if (api && api.definirColegas) api.definirColegas(lista);
   };
 
   window.receberCidade = function (id, geojson) {
