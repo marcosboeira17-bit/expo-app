@@ -11,6 +11,7 @@ import {
   StatusBar,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +23,7 @@ import { contarNaoLidas } from '../services/historicoNotificacoes';
 import { useAlteracoesOrdens } from '../services/tempoReal';
 
 const AZUL = '#0d47a1';
+const AZUL_ESCURO = '#0a1f4d';
 
 type Icone = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -65,6 +67,7 @@ function CardResumo({
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const { width: larguraTela } = useWindowDimensions();
   const [resumo, setResumo] = useState<ResumoDashboard | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
@@ -125,11 +128,55 @@ export default function HomeScreen() {
     );
   }
 
+  // Esquema da rede balanceada GPON (OLT -> SPLITTER 1/2 -> CTO 1/8 -> ONUs) na faixa do topo.
+  const largo = larguraTela >= 700;
+  // Tamanho do desenho (proporção 1000 x 270): ao lado da marca no tablet, largura toda no celular.
+  const PROPORCAO_REDE = 270 / 1000;
+  let larguraRede = largo ? larguraTela - 40 - 300 - 16 - 41 : larguraTela - 40;
+  if (largo && larguraRede * PROPORCAO_REDE > 200) larguraRede = 200 / PROPORCAO_REDE;
+  const alturaRede = larguraRede * PROPORCAO_REDE;
+  const marca = (
+    <View style={styles.marca}>
+      <Image
+        source={require('../../assets/images/logo.png')}
+        style={styles.logo}
+        resizeMode="contain"
+      />
+      <View style={styles.marcaTexto}>
+        <Text style={styles.nomeSistema}>INFRA SYSTEM</Text>
+        <Text style={styles.descricaoSistema}>Gestão de infraestrutura óptica</Text>
+      </View>
+    </View>
+  );
+  const botaoSair = (
+    <TouchableOpacity
+      onPress={sair}
+      style={styles.botaoSair}
+      accessibilityLabel="Sair da conta"
+    >
+      <Ionicons name="log-out-outline" size={25} color="#fff" />
+    </TouchableOpacity>
+  );
+  const boasVindas = (
+    <View style={styles.boasVindas}>
+      <Text style={styles.saudacao}>Painel de controle</Text>
+      <Text style={styles.mensagem}>Acompanhe e gerencie suas ordens de serviço.</Text>
+    </View>
+  );
+  const rede = (
+    <Image
+      source={require('../../assets/images/rede-balanceada.png')}
+      style={{ width: larguraRede, height: alturaRede }}
+      resizeMode="contain"
+      accessibilityLabel="Esquema de rede balanceada: OLT, splitter 1/2, duas CTO 1/8 e 16 ONUs com o mesmo sinal"
+    />
+  );
+
   return (
     <View style={styles.container}>
       <StatusBar
         barStyle="light-content"
-        backgroundColor={AZUL}
+        backgroundColor={AZUL_ESCURO}
       />
 
       <View
@@ -138,47 +185,36 @@ export default function HomeScreen() {
           { paddingTop: insets.top + 12 },
         ]}
       >
-        <View style={styles.headerSuperior}>
-          <View style={styles.marca}>
-            <Image
-              source={require('../../assets/images/logo.png')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+        {/* Fundo azul-marinho em degradê, no estilo da capa do app. */}
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Image
+            source={require('../../assets/images/faixa-gradiente.png')}
+            style={styles.fundoFaixa}
+            resizeMode="stretch"
+          />
+        </View>
 
-            <View style={styles.marcaTexto}>
-              <Text style={styles.nomeSistema}>
-                INFRA SYSTEM
-              </Text>
-
-              <Text style={styles.descricaoSistema}>
-                Gestão de infraestrutura óptica
-              </Text>
+        {largo ? (
+          // Tablet: marca e título à esquerda, esquema da rede balanceada à direita.
+          <View style={styles.headerLargo}>
+            <View style={styles.colunaMarca}>
+              {marca}
+              {boasVindas}
             </View>
+            <View style={styles.redeLargo}>{rede}</View>
+            {botaoSair}
           </View>
-
-          <TouchableOpacity
-            onPress={sair}
-            style={styles.botaoSair}
-            accessibilityLabel="Sair da conta"
-          >
-            <Ionicons
-              name="log-out-outline"
-              size={25}
-              color="#fff"
-            />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.boasVindas}>
-          <Text style={styles.saudacao}>
-            Painel de controle
-          </Text>
-
-          <Text style={styles.mensagem}>
-            Acompanhe e gerencie suas ordens de serviço.
-          </Text>
-        </View>
+        ) : (
+          // Celular: esquema da rede entre a marca e o título.
+          <>
+            <View style={styles.headerSuperior}>
+              {marca}
+              {botaoSair}
+            </View>
+            <View style={styles.redeEstreito}>{rede}</View>
+            {boasVindas}
+          </>
+        )}
       </View>
 
       <ScrollView
@@ -430,9 +466,10 @@ const styles = StyleSheet.create({
   },
 
   header: {
-    backgroundColor: AZUL,
+    backgroundColor: AZUL_ESCURO,
+    overflow: 'hidden',
     paddingHorizontal: 20,
-    paddingBottom: 30,
+    paddingBottom: 18,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
   },
@@ -477,21 +514,47 @@ const styles = StyleSheet.create({
     padding: 8,
   },
 
+  headerLargo: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+
+  colunaMarca: {
+    width: 300,
+    justifyContent: 'space-between',
+  },
+
+  redeLargo: {
+    flex: 1,
+    marginLeft: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  redeEstreito: {
+    marginTop: 16,
+  },
+
+  fundoFaixa: {
+    width: '100%',
+    height: '100%',
+  },
+
   boasVindas: {
-    marginTop: 30,
+    marginTop: 20,
   },
 
   saudacao: {
     color: '#fff',
-    fontSize: 25,
+    fontSize: 19,
     fontWeight: 'bold',
   },
 
   mensagem: {
     color: '#dbeafe',
-    fontSize: 14,
-    marginTop: 8,
-    lineHeight: 21,
+    fontSize: 12,
+    marginTop: 4,
+    lineHeight: 18,
   },
 
   conteudo: {
