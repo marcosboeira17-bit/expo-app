@@ -17,19 +17,20 @@ const VERDE = '#16a34a';
 const AMARELO = '#ca8a04';
 type Icone = React.ComponentProps<typeof Ionicons>['name'];
 
-const CORES_FIBRAS: { nome: string; cor: string }[] = [
-  { nome: 'Verde', cor: '#16a34a' },
-  { nome: 'Amarelo', cor: '#facc15' },
-  { nome: 'Branco', cor: '#ffffff' },
-  { nome: 'Azul', cor: '#2563eb' },
-  { nome: 'Vermelho', cor: '#dc2626' },
-  { nome: 'Violeta', cor: '#7c3aed' },
-  { nome: 'Marrom', cor: '#7c4a1e' },
-  { nome: 'Rosa', cor: '#f472b6' },
-  { nome: 'Preto', cor: '#111827' },
-  { nome: 'Cinza', cor: '#9ca3af' },
-  { nome: 'Laranja', cor: '#f97316' },
-  { nome: 'Aqua', cor: '#2dd4bf' },
+// Padrão ABNT. Texto claro nas cores escuras para continuar legível.
+const CORES_FIBRAS: { nome: string; cor: string; texto: string }[] = [
+  { nome: 'Verde', cor: '#00b050', texto: '#0f172a' },
+  { nome: 'Amarelo', cor: '#ffff00', texto: '#0f172a' },
+  { nome: 'Branco', cor: '#ffffff', texto: '#0f172a' },
+  { nome: 'Azul', cor: '#00b0f0', texto: '#0f172a' },
+  { nome: 'Vermelho', cor: '#ff0000', texto: '#ffffff' },
+  { nome: 'Violeta', cor: '#7f2fa6', texto: '#ffffff' },
+  { nome: 'Marrom', cor: '#a5652f', texto: '#ffffff' },
+  { nome: 'Rosa', cor: '#ff3399', texto: '#0f172a' },
+  { nome: 'Preto', cor: '#000000', texto: '#ffffff' },
+  { nome: 'Cinza', cor: '#808080', texto: '#ffffff' },
+  { nome: 'Laranja', cor: '#ff9900', texto: '#0f172a' },
+  { nome: 'Aqua', cor: '#00ffff', texto: '#0f172a' },
 ];
 
 const PERDAS_SPLITTER: { tipo: string; saidas: string; perda: string }[] = [
@@ -103,8 +104,13 @@ function Paragrafo({ children }: { children: React.ReactNode }) {
   return <Text style={styles.paragrafo}>{children}</Text>;
 }
 
-function Bolinha({ cor }: { cor: string }) {
-  return <View style={[styles.bolinha, { backgroundColor: cor }]} />;
+function CelulaCor({ indice }: { indice: number }) {
+  const c = CORES_FIBRAS[indice];
+  return (
+    <View style={[styles.celulaTabela, styles.celulaCor, { backgroundColor: c.cor }]}>
+      <Text style={[styles.textoCor, { color: c.texto }]}>{c.nome}</Text>
+    </View>
+  );
 }
 
 export default function GuiaTecnicoScreen() {
@@ -177,21 +183,36 @@ export default function GuiaTecnicoScreen() {
 
         <Secao icone="color-palette-outline" titulo="Padrão de cores das fibras"
           aberta={!!abertas.cores} onAlternar={() => alternar('cores')}>
-          <View style={styles.gradeCores}>
+          <View style={styles.tabela}>
+            <View style={styles.linhaTabela}>
+              <View style={[styles.celulaTabela, styles.celulaNumero, styles.cabecalhoTabela]}>
+                <Text style={styles.textoCabecalho}>Fibra</Text>
+              </View>
+              <View style={[styles.celulaTabela, styles.celulaCor, styles.cabecalhoTabela]}>
+                <Text style={styles.textoCabecalho}>Tubo de 12 F.O</Text>
+              </View>
+              <View style={[styles.celulaTabela, styles.celulaCor, styles.cabecalhoTabela]}>
+                <Text style={styles.textoCabecalho}>Tubo de 6 F.O</Text>
+              </View>
+            </View>
             {CORES_FIBRAS.map((c, i) => (
-              <View key={c.nome} style={styles.itemCor}>
-                <Text style={styles.numeroCor}>{i + 1}</Text>
-                <Bolinha cor={c.cor} />
-                <Text style={styles.nomeCor}>{c.nome}</Text>
+              <View key={c.nome} style={styles.linhaTabela}>
+                <View style={[styles.celulaTabela, styles.celulaNumero, { backgroundColor: i % 2 ? '#ffffff' : '#e5e7eb' }]}>
+                  <Text style={styles.textoNumero}>{i + 1}</Text>
+                </View>
+                <CelulaCor indice={i} />
+                {/* Tubo de 6: as 6 primeiras cores e depois repete. */}
+                <CelulaCor indice={i % 6} />
               </View>
             ))}
           </View>
+          <Text style={styles.legendaTabela}>Padrão ABNT. No tubo de 6 F.O, as fibras 7 a 12 repetem verde, amarelo, branco, azul, vermelho e violeta.</Text>
           <View style={styles.aviso}>
             <Ionicons name="information-circle-outline" size={20} color={AZUL} />
             <Text style={styles.avisoTexto}>
-              Os <Text style={styles.negrito}>tubos</Text> seguem a mesma sequência: tubo 1 verde,
-              tubo 2 amarelo, tubo 3 branco e assim por diante. Dentro de cada tubo as fibras
-              recomeçam no verde.
+              Os <Text style={styles.negrito}>tubos</Text> seguem a mesma sequência do tubo de 12:
+              tubo 1 verde, tubo 2 amarelo, tubo 3 branco e assim por diante. Dentro de cada tubo
+              as fibras recomeçam no verde.
             </Text>
           </View>
         </Secao>
@@ -277,11 +298,16 @@ const styles = StyleSheet.create({
   valorConfig: { fontSize: 16, fontWeight: 'bold', color: '#0f172a' },
   paragrafo: { fontSize: 15, lineHeight: 22, color: '#334155' },
   negrito: { fontWeight: 'bold', color: '#0f172a' },
-  gradeCores: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
-  itemCor: { width: '50%', flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingRight: 8 },
-  numeroCor: { width: 24, textAlign: 'right', fontSize: 15, fontWeight: 'bold', color: '#64748b' },
-  bolinha: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1' },
-  nomeCor: { fontSize: 15, color: '#0f172a', fontWeight: '500' },
+  tabela: { borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: '#1e3a8a', gap: 2, backgroundColor: '#1e3a8a' },
+  linhaTabela: { flexDirection: 'row', gap: 2 },
+  celulaTabela: { paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  celulaNumero: { width: 58 },
+  celulaCor: { flex: 1 },
+  cabecalhoTabela: { backgroundColor: AZUL },
+  textoCabecalho: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  textoNumero: { fontSize: 15, fontWeight: 'bold', color: '#0f172a' },
+  textoCor: { fontSize: 15, fontWeight: 'bold' },
+  legendaTabela: { fontSize: 13, color: '#64748b', lineHeight: 18 },
   aviso: { flexDirection: 'row', gap: 10, backgroundColor: '#eff6ff', borderRadius: 12, padding: 12, alignItems: 'flex-start' },
   avisoTexto: { flex: 1, fontSize: 14, lineHeight: 20, color: '#334155' },
   linhaPerda: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
