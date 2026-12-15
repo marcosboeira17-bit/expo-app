@@ -457,7 +457,7 @@ export default function HomeScreen() {
             </Text>
 
             <Text style={styles.acaoDescricao}>
-              Redes, cores das fibras e perdas
+              Redes, fibras, splitters e roteadores
             </Text>
           </View>
 

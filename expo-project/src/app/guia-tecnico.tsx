@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const AZUL = '#0d47a1';
 const AZUL_ESCURO = '#0a1f4d';
+const LARANJA = '#c2410c';
 type Icone = React.ComponentProps<typeof Ionicons>['name'];
 
 const CORES_FIBRAS: { nome: string; cor: string }[] = [
@@ -60,7 +61,9 @@ function Secao({ icone, titulo, aberta, onAlternar, children }: {
 // tela para os textos ficarem legíveis, e o técnico arrasta para o lado.
 const LARGURA_MINIMA_DESENHO = 760;
 
-function Desenho({ fonte, descricao }: { fonte: number; descricao: string }) {
+function Desenho({ fonte, descricao, proporcao = 648 / 2400 }: {
+  fonte: number; descricao: string; proporcao?: number;
+}) {
   const [largura, setLargura] = useState(0);
   const larguraDesenho = Math.max(largura, LARGURA_MINIMA_DESENHO);
   const rola = largura > 0 && largura < LARGURA_MINIMA_DESENHO;
@@ -71,7 +74,7 @@ function Desenho({ fonte, descricao }: { fonte: number; descricao: string }) {
         {largura > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={rola} scrollEnabled={rola}>
             <Image source={fonte} resizeMode="contain" accessibilityLabel={descricao}
-              style={{ width: larguraDesenho, height: larguraDesenho * (648 / 2400) }} />
+              style={{ width: larguraDesenho, height: larguraDesenho * proporcao }} />
           </ScrollView>
         )}
       </View>
@@ -81,6 +84,15 @@ function Desenho({ fonte, descricao }: { fonte: number; descricao: string }) {
           <Text style={styles.dicaArrastarTexto}>Arraste o desenho para o lado</Text>
         </View>
       )}
+    </View>
+  );
+}
+
+function LinhaConfig({ rotulo, valor, cor }: { rotulo: string; valor: string; cor?: string }) {
+  return (
+    <View style={styles.linhaConfig}>
+      <Text style={styles.rotuloConfig}>{rotulo}</Text>
+      <Text style={[styles.valorConfig, cor ? { color: cor } : null]}>{valor}</Text>
     </View>
   );
 }
@@ -198,6 +210,40 @@ export default function GuiaTecnicoScreen() {
           </View>
         </Secao>
 
+        <Secao icone="wifi-outline" titulo="Roteadores padrão BLUS"
+          aberta={!!abertas.roteadores} onAlternar={() => alternar('roteadores')}>
+          <Desenho fonte={require('../../assets/images/roteadores-blus.png')}
+            proporcao={792 / 2400}
+            descricao="Roteador primário com LAN 192.168.2.1 ligado da porta LAN para a porta WAN do roteador secundário, que tem IP fixo 192.168.2.200 e LAN 192.168.3.1" />
+          <Paragrafo>
+            O <Text style={styles.negrito}>IP de LAN</Text> é o endereço do próprio roteador para os aparelhos
+            ligados nele. A <Text style={[styles.negrito, { color: LARANJA }]}>conexão WAN com IP fixo</Text> do
+            secundário é outra configuração: é como ele entra na rede do primário, com um IP da
+            mesma faixa do primário (192.168.2.x).
+          </Paragrafo>
+          <Paragrafo>
+            O cabo sai de uma porta <Text style={styles.negrito}>LAN do primário</Text> e entra na
+            porta <Text style={styles.negrito}>WAN do secundário</Text>.
+          </Paragrafo>
+
+          <Text style={styles.subtitulo}>Roteador primário</Text>
+          <LinhaConfig rotulo="IP de LAN" valor="192.168.2.1" cor={AZUL} />
+
+          <Text style={styles.subtitulo}>Roteador secundário</Text>
+          <LinhaConfig rotulo="Conexão WAN" valor="IP fixo" cor={LARANJA} />
+          <LinhaConfig rotulo="IP" valor="192.168.2.200" cor={LARANJA} />
+          <LinhaConfig rotulo="Máscara" valor="255.255.255.0" cor={LARANJA} />
+          <LinhaConfig rotulo="Gateway" valor="192.168.2.1" cor={LARANJA} />
+          <LinhaConfig rotulo="IP de LAN" valor="192.168.3.1" cor={AZUL} />
+
+          <View style={styles.aviso}>
+            <Ionicons name="globe-outline" size={20} color={AZUL} />
+            <Text style={styles.avisoTexto}>
+              Gerência remota: <Text style={styles.negrito}>porta 8080</Text>.
+            </Text>
+          </View>
+        </Secao>
+
         <Text style={styles.rodape}>INFRA SYSTEM • Gestão de infraestrutura óptica</Text>
       </ScrollView>
     </View>
@@ -219,6 +265,10 @@ const styles = StyleSheet.create({
   quadroDesenho: { backgroundColor: AZUL_ESCURO, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 8 },
   dicaArrastar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
   dicaArrastarTexto: { fontSize: 12, color: '#64748b' },
+  subtitulo: { fontSize: 13, fontWeight: 'bold', color: '#64748b', textTransform: 'uppercase', marginTop: 4 },
+  linhaConfig: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
+  rotuloConfig: { fontSize: 15, color: '#64748b' },
+  valorConfig: { fontSize: 16, fontWeight: 'bold', color: '#0f172a' },
   paragrafo: { fontSize: 15, lineHeight: 22, color: '#334155' },
   negrito: { fontWeight: 'bold', color: '#0f172a' },
   gradeCores: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
