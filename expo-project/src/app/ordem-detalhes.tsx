@@ -27,6 +27,8 @@ import {
   editarOrdemConcluida,
   arquivarOrdemServico,
   marcarPendenciaOrdem,
+  excluirOrdemServico,
+  TAMANHO_MAXIMO_MOTIVO_EXCLUSAO,
   enviarFotoOrdem,
   type OrdemServico,
 } from '../services/ordensServico';
@@ -112,6 +114,12 @@ export default function OrdemDetalhesScreen() {
   const [salvandoRevisao, setSalvandoRevisao] = useState(false);
   const [erroRevisao, setErroRevisao] = useState<string | null>(null);
 
+  // Exclusão pela pessoa que criou a O.S. (criada errada), com motivo.
+  const [excluindo, setExcluindo] = useState(false);
+  const [motivoExclusao, setMotivoExclusao] = useState('');
+  const [salvandoExclusao, setSalvandoExclusao] = useState(false);
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
+
   // Evita envios duplicados e respostas de uma tela que já perdeu o foco.
   const sessaoTela = useRef(0);
   const operacao = useRef<number | null>(null);
@@ -143,6 +151,10 @@ export default function OrdemDetalhesScreen() {
         setObservacaoPendencia('');
         setSalvandoRevisao(false);
         setErroRevisao(null);
+        setExcluindo(false);
+        setMotivoExclusao('');
+        setSalvandoExclusao(false);
+        setErroExclusao(null);
 
         try {
           const numero = Number(id);
@@ -326,6 +338,48 @@ export default function OrdemDetalhesScreen() {
     } finally {
       if (operacao.current === sessao) operacao.current = null;
       if (sessaoTela.current === sessao) setSalvandoEdicao(false);
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (!ordem || ordem.podeExcluir !== true || operacao.current !== null) return;
+    const texto = motivoExclusao.trim();
+    if (!texto) {
+      setErroExclusao('Informe o motivo da exclusão.');
+      return;
+    }
+    const ordemId = ordem.id;
+    const sessao = sessaoTela.current;
+    operacao.current = sessao;
+    setSalvandoExclusao(true);
+    setErroExclusao(null);
+    setSucesso(null);
+    try {
+      const resultado = await excluirOrdemServico(ordemId, texto);
+      if (sessaoTela.current !== sessao) return;
+      setOrdem(anterior => anterior?.id === ordemId ? {
+        ...anterior,
+        status: resultado.status,
+        excluida: true,
+        dataExclusao: resultado.dataExclusao,
+        dataArquivamento: resultado.dataExclusao,
+        motivoExclusao: resultado.motivoExclusao,
+        usuarioExclusaoNome: anterior.operadorNome ?? null,
+        podeExcluir: false,
+        podeAvaliar: false,
+        podeConcluir: false,
+        podeAlterarLocalizacao: false,
+      } : anterior);
+      setExcluindo(false);
+      setMotivoExclusao('');
+      setSucesso(resultado.mensagem);
+    } catch (e) {
+      if (sessaoTela.current === sessao) {
+        setErroExclusao(e instanceof Error ? e.message : 'Não foi possível excluir a O.S.');
+      }
+    } finally {
+      if (operacao.current === sessao) operacao.current = null;
+      if (sessaoTela.current === sessao) setSalvandoExclusao(false);
     }
   }
 
@@ -516,7 +570,26 @@ export default function OrdemDetalhesScreen() {
                 ordem.status === 'Arquivada' ? '#64748b' : '#2563eb'
               } />
               <Text style={styles.statusTexto}>{nomeStatus(ordem.status)}</Text>
+              {ordem.excluida === true && (
+                <View style={styles.seloExcluida}>
+                  <Ionicons name="trash-outline" size={13} color="#9b2c2c" />
+                  <Text style={styles.seloExcluidaTexto}>Excluída</Text>
+                </View>
+              )}
             </View>
+
+            {/* O.S. EXCLUÍDA — quem excluiu, quando e o motivo */}
+            {ordem.excluida === true && (
+              <View style={styles.avisoExcluida}>
+                <Text style={styles.avisoExcluidaTitulo}>
+                  Excluída por {ordem.usuarioExclusaoNome || 'quem criou'} em {formatarData(ordem.dataExclusao ?? null)}
+                </Text>
+                <Text style={styles.avisoExcluidaTexto}>Motivo: {ordem.motivoExclusao || '-'}</Text>
+                <Text style={styles.avisoExcluidaNota}>
+                  Foi criada errada: fica nas arquivadas só para histórico e não recebe feedback.
+                </Text>
+              </View>
+            )}
 
             {/* INICIAR ORDEM DE SERVIÇO */}
             {ordem.status === 'Nova' && (
@@ -551,6 +624,55 @@ export default function OrdemDetalhesScreen() {
                   </View>
                 )}
               </>
+            )}
+
+            {/* EXCLUIR O.S. CRIADA ERRADA — só quem criou, enquanto Nova */}
+            {ordem.status === 'Nova' && ordem.podeExcluir === true && (
+              !excluindo ? (
+                <TouchableOpacity
+                  style={styles.botaoExcluir}
+                  onPress={() => { setErroExclusao(null); setSucesso(null); setExcluindo(true); }}
+                  disabled={iniciando}
+                  accessibilityRole="button">
+                  <Ionicons name="trash-outline" size={20} color="#b91c1c" />
+                  <Text style={styles.botaoExcluirTexto}>Excluir O.S.</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={[styles.confirmacao, styles.confirmacaoExcluir]}>
+                  <Text style={[styles.confirmacaoTitulo, { color: '#9b2c2c' }]}>Excluir esta O.S.?</Text>
+                  <Text style={styles.confirmacaoTexto}>
+                    Ela não é apagada: vai para as arquivadas com o selo Excluída e o motivo, visível para todos. Informe o motivo (obrigatório).
+                  </Text>
+                  <TextInput
+                    style={styles.campoServico}
+                    value={motivoExclusao}
+                    onChangeText={setMotivoExclusao}
+                    placeholder="Ex.: aberta em duplicidade, endereço errado..."
+                    placeholderTextColor="#64748b"
+                    multiline
+                    maxLength={TAMANHO_MAXIMO_MOTIVO_EXCLUSAO}
+                    editable={!salvandoExclusao}
+                    accessibilityLabel="Motivo da exclusão"
+                  />
+                  {erroExclusao && <Text style={[styles.erroInicioTexto, { marginTop: 12 }]}>{erroExclusao}</Text>}
+                  <View style={styles.acoesConfirmacao}>
+                    <TouchableOpacity
+                      style={styles.botaoCancelar}
+                      disabled={salvandoExclusao}
+                      onPress={() => { setExcluindo(false); setErroExclusao(null); }}>
+                      <Text style={styles.cancelarTexto}>Cancelar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.botaoIniciar, styles.botaoConfirmar, styles.botaoPendencia,
+                        salvandoExclusao && styles.desabilitado]}
+                      disabled={salvandoExclusao}
+                      onPress={() => void confirmarExclusao()}>
+                      {salvandoExclusao ? <ActivityIndicator color="#fff" /> :
+                        <Text style={styles.botaoTexto}>Excluir</Text>}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )
             )}
 
             {/* EDITAR O.S. CONCLUÍDA — técnico que concluiu, até 24h depois */}
@@ -842,7 +964,7 @@ export default function OrdemDetalhesScreen() {
           </View>
 
           {/* FEEDBACK (nota de 1 a 5) — só depois de arquivada; aí todos avaliam */}
-          {ordem.status === 'Arquivada' && (
+          {ordem.status === 'Arquivada' && ordem.excluida !== true && (
             <FeedbackOrdem key={`feedback-${ordem.id}-${ordem.status}`} ordemServicoId={ordem.id} versao={versaoFeedback} />
           )}
 
@@ -899,6 +1021,15 @@ const styles = StyleSheet.create({
   botaoConcluir: { backgroundColor: '#15803d' },
   botaoArquivar: { backgroundColor: '#475569' },
   botaoPendencia: { backgroundColor: '#b91c1c' },
+  botaoExcluir: { borderRadius: 10, padding: 12, marginTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 46, borderWidth: 1, borderColor: '#f1c4c4', backgroundColor: '#fff' },
+  botaoExcluirTexto: { color: '#b91c1c', fontWeight: 'bold' },
+  confirmacaoExcluir: { backgroundColor: '#fdf5f5', borderColor: '#f1c4c4' },
+  seloExcluida: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, backgroundColor: '#fbeaea', borderWidth: 1, borderColor: '#f1c4c4', marginLeft: 6 },
+  seloExcluidaTexto: { color: '#9b2c2c', fontSize: 12, fontWeight: 'bold' },
+  avisoExcluida: { marginTop: 14, padding: 12, borderRadius: 10, backgroundColor: '#fdf5f5', borderWidth: 1, borderColor: '#f1c4c4', borderLeftWidth: 4, borderLeftColor: '#c0392b' },
+  avisoExcluidaTitulo: { color: '#5a1f1f', fontWeight: 'bold', lineHeight: 20 },
+  avisoExcluidaTexto: { color: '#5a1f1f', marginTop: 6, lineHeight: 20 },
+  avisoExcluidaNota: { color: '#64748b', fontSize: 12, marginTop: 6 },
   campoTexto: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 8, backgroundColor: '#fff', color: '#0f172a', fontSize: 15 },
   fotosTitulo: { color: AZUL, fontSize: 15, fontWeight: 'bold', marginTop: 18 },
   acoesFotos: { flexDirection: 'row', gap: 10, marginTop: 12 },

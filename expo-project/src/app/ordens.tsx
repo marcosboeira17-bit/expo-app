@@ -226,6 +226,13 @@ export default function OrdensScreen() {
                 {nomeStatus(item.status)}
               </Text>
 
+              {item.excluida === true && (
+                <View style={styles.seloExcluida}>
+                  <Ionicons name="trash-outline" size={13} color="#9b2c2c" />
+                  <Text style={styles.seloExcluidaTexto}>Excluída</Text>
+                </View>
+              )}
+
               <View style={styles.linha}>
                 <Ionicons
                   name="location-outline"
@@ -370,6 +377,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
     marginTop: 10,
+  },
+  seloExcluida: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#fbeaea',
+    borderWidth: 1,
+    borderColor: '#f1c4c4',
+  },
+  seloExcluidaTexto: {
+    color: '#9b2c2c',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   linha: {
     flexDirection: 'row',

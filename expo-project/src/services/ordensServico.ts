@@ -62,6 +62,13 @@ export type OrdemServico = {
   podeAvaliar?: boolean;
   mediaFeedback?: number | null;
   totalFeedbacks?: number;
+  // Excluída por quem criou (criada errada): fica nas arquivadas com o motivo
+  excluida?: boolean;
+  dataExclusao?: string | null;
+  motivoExclusao?: string | null;
+  usuarioExclusaoNome?: string | null;
+  // Só quem criou, enquanto a O.S. está Nova
+  podeExcluir?: boolean;
 };
 
 // ==========================================
@@ -664,6 +671,54 @@ export async function arquivarOrdemServico(id: number): Promise<ResultadoArquiva
   if (!resultado || resultado.id !== id || resultado.status !== 'Arquivada' ||
       typeof resultado.mensagem !== 'string') {
     throw new Error('A API não confirmou o arquivamento. Atualize a ordem.');
+  }
+  return resultado;
+}
+
+// ==========================================
+// PATCH - EXCLUIR O.S. CRIADA ERRADA (quem criou)
+// ==========================================
+// Endpoint: PATCH /api/ordensservico/{id}/excluir
+// Body: { motivo } - obrigatório.
+// Só quem criou, enquanto a O.S. está Nova. Não apaga:
+// a O.S. vai para as arquivadas com o selo "Excluída" e o motivo.
+// ==========================================
+export const TAMANHO_MAXIMO_MOTIVO_EXCLUSAO = 500;
+
+export type ResultadoExclusao = {
+  mensagem: string;
+  id: number;
+  status: 'Arquivada';
+  excluida: true;
+  dataExclusao: string;
+  motivoExclusao: string;
+};
+
+export async function excluirOrdemServico(id: number, motivo: string): Promise<ResultadoExclusao> {
+  validarId(id);
+  const texto = motivo.trim();
+  if (!texto) throw new Error('Informe o motivo da exclusão.');
+  if (texto.length > TAMANHO_MAXIMO_MOTIVO_EXCLUSAO) {
+    throw new Error(`O motivo deve ter até ${TAMANHO_MAXIMO_MOTIVO_EXCLUSAO} caracteres.`);
+  }
+
+  const headers = await obterHeaders();
+  const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/excluir`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ motivo: texto }),
+  });
+  if (resposta.status === 404 || resposta.status === 405) {
+    const dados = await resposta.clone().json().catch(() => null);
+    if (!dados?.mensagem) {
+      throw new Error('O servidor ainda não permite excluir pelo app. Publique a versão nova do site.');
+    }
+  }
+  await verificarResposta(resposta);
+  const resultado = await resposta.json().catch(() => null);
+  if (!resultado || resultado.id !== id || resultado.excluida !== true ||
+      typeof resultado.mensagem !== 'string') {
+    throw new Error('A API não confirmou a exclusão. Atualize a ordem.');
   }
   return resultado;
 }
