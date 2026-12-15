@@ -324,17 +324,44 @@
       });
     }
 
+    var marcador = null;
+    // Coloca, move ou tira (null) o alfinete vermelho. voar: centraliza o mapa nele.
+    function definirPonto(novo, voar) {
+      ponto = novo && isFinite(novo.lat) && isFinite(novo.lon) ? novo : null;
+      if (!ponto) {
+        if (marcador) { marcador.remove(); marcador = null; }
+        return;
+      }
+      if (!marcador) {
+        marcador = new maplibregl.Marker({ color: '#e53935' });
+        marcador.getElement().style.cursor = 'pointer';
+        marcador.getElement().addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (!ponto) return;
+          mapa.easeTo({ center: [ponto.lon, ponto.lat] });
+          cartaoPonto();
+        });
+      }
+      marcador.setLngLat([ponto.lon, ponto.lat]).addTo(mapa);
+      if (voar) mapa.easeTo({ center: [ponto.lon, ponto.lat], zoom: Math.max(mapa.getZoom(), 17) });
+    }
+
     if (ponto) {
-      var marcador = new maplibregl.Marker({ color: '#e53935' })
-        .setLngLat([ponto.lon, ponto.lat])
-        .addTo(mapa);
-      marcador.getElement().style.cursor = 'pointer';
-      marcador.getElement().addEventListener('click', function (e) {
-        e.stopPropagation();
-        mapa.easeTo({ center: [ponto.lon, ponto.lat] });
-        cartaoPonto();
-      });
-      quandoPronto(cartaoPonto);
+      definirPonto(ponto);
+      // abrirCartaoPonto: false deixa o mapinha livre (o cartão abre ao tocar no alfinete).
+      if (opcoes.abrirCartaoPonto !== false) quandoPronto(cartaoPonto);
+    }
+
+    // Botão "usar este ponto" (ex.: localização da Nova O.S. no web).
+    function botaoUsarPonto(lngLat) {
+      return {
+        texto: opcoes.textoEscolherPonto || 'Usar este ponto',
+        classe: 'escolher',
+        acao: function () {
+          opcoes.aoEscolherPonto(lngLat.lat, lngLat.lng);
+          fecharCartao();
+        }
+      };
     }
 
     // ===== Caixas de fibra (CTO, CEO, emendas, FTTB, torres) =====
@@ -445,6 +472,7 @@
             };
           });
           desenharCidades();
+          if (caixaPendente) irParaCaixa(caixaPendente.nome, caixaPendente.abrir);
         })
         .catch(function (erro) {
           mostrarAviso('Não foi possível carregar as caixas: ' + (erro && erro.message ? erro.message : erro), 6);
@@ -686,7 +714,16 @@
         return;
       }
       var achados = mapa.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers: ['ruas'] });
-      if (!achados.length) { fecharCartao(); return; }
+      if (!achados.length) {
+        if (!opcoes.aoEscolherPonto) { fecharCartao(); return; }
+        destacar(null);
+        abrirCartao({
+          titulo: 'Ponto no mapa',
+          linhas: ['Coordenadas: ' + e.lngLat.lat.toFixed(6) + ', ' + e.lngLat.lng.toFixed(6)],
+          botoes: [botaoUsarPonto(e.lngLat)]
+        });
+        return;
+      }
       var rua = achados[0].properties;
       destacar(rua.nome
         ? ['all', ['==', ['get', 't'], 'r'], ['==', ['get', 'nome'], rua.nome], ['==', ['get', 'cidadeId'], rua.cidadeId]]
@@ -697,6 +734,7 @@
           'Bairro: ' + (rua.bairro || 'não identificado'),
           'Cidade: ' + nomeCidade(rua)
         ],
+        botoes: opcoes.aoEscolherPonto ? [botaoUsarPonto(e.lngLat)] : null,
         rua: rua
       });
     });
@@ -944,6 +982,30 @@
     else mostrarAviso(opcoes.textoSemCidades || 'As ruas ainda não foram importadas.', 8);
     carregarCaixas();
 
+    // ===== Caixa pelo nome (campo Caixa da O.S.) =====
+    var caixaPendente = null;
+    function acharCaixa(nome) {
+      var k = normalizar(nome).replace(/\s+/g, ' ');
+      if (!k) return null;
+      return indiceCaixas.filter(function (it) { return normalizar(it.nome).replace(/\s+/g, ' ') === k; })[0] || null;
+    }
+    // [lon, lat] da caixa, ou null (nome não achado ou caixas ainda carregando).
+    function coordenadaCaixa(nome) {
+      var it = acharCaixa(nome);
+      return it ? it.coord : null;
+    }
+    // Leva o mapa até a caixa e destaca. Se as caixas ainda não chegaram, faz quando chegarem.
+    function irParaCaixa(nome, abrir) {
+      if (!indiceCaixas.length) { caixaPendente = { nome: nome, abrir: abrir }; return; }
+      caixaPendente = null;
+      var it = acharCaixa(nome);
+      if (!it) return;
+      if (!tiposLigados[classeCaixa(it.props)]) alternarTipo(classeCaixa(it.props));
+      mapa.easeTo({ center: it.coord, zoom: Math.max(mapa.getZoom(), 17) });
+      if (abrir) cartaoCaixa(it.props, it.coord);
+      else quandoPronto(function () { destacarCaixa(it.props.id); });
+    }
+
     return {
       mapa: mapa,
       mostrarAviso: mostrarAviso,
@@ -951,6 +1013,9 @@
       recarregarCaixas: carregarCaixas,
       // Controle "minha localização" (null quando opcoes.localizacao está desligado).
       localizador: localizador || null,
+      definirPonto: definirPonto,
+      coordenadaCaixa: coordenadaCaixa,
+      irParaCaixa: irParaCaixa,
       dados: function () { return dadosAtuais; },
       medir: alternarMedida
     };

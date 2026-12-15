@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { salvarLocalizacaoOrdem, type OrdemServico } from '../services/ordensServico';
+import MapaWebView from './MapaWebView';
 import { obterLocalizacaoAtual, textoCoordenadas, urlComoChegar } from '../services/localizacao';
 
 const AZUL = '#0d47a1';
@@ -72,6 +73,17 @@ export default function LocalizacaoOrdem({ ordem, formatarData, onAtualizada }: 
 
       {tem ? (
         <>
+          {Platform.OS !== 'web' && (
+            // Mapinha com o ponto da O.S. e as caixas em volta (toque no alfinete para "Como chegar").
+            <View style={styles.mapinha}>
+              <MapaWebView
+                key={`${lat},${lon}`}
+                dentroDeRolagem
+                extras={{ compacto: true }}
+                ponto={{ lat, lon, titulo: `O.S. #${ordem.id} - ${ordem.titulo}`, linhas: ordem.localServico ? [`Local: ${ordem.localServico}`] : [] }}
+              />
+            </View>
+          )}
           <Text style={styles.label}>Coordenadas</Text>
           <Text style={styles.valor}>
             {textoCoordenadas(lat, lon)}
@@ -135,6 +147,7 @@ export default function LocalizacaoOrdem({ ordem, formatarData, onAtualizada }: 
 }
 
 const styles = StyleSheet.create({
+  mapinha: { height: 240, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: '#cbd5e1', marginBottom: 14, backgroundColor: '#1d2230' },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#e2e8f0' },
   secao: { fontSize: 17, fontWeight: 'bold', color: AZUL, marginBottom: 18 },
   label: { fontSize: 12, color: '#64748b', marginBottom: 5 },

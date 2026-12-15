@@ -153,6 +153,8 @@
     api = MapaRuas.criar({
       compacto: !!extras.compacto,
       enquadrar: !extras.iniciarNaLocalizacao,
+      // Mapinha: o cartão do ponto só abre ao tocar no alfinete.
+      abrirCartaoPonto: !extras.compacto,
       aoEscolherCaixa: extras.escolherCaixa
         ? function (p) { enviar({ tipo: 'escolherCaixa', nome: p.nome }); }
         : null,
