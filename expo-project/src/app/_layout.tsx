@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import AvisoTempoReal from '@/components/AvisoTempoReal';
 
 // A splash nativa não deve bloquear a navegação no navegador.
 if (Platform.OS !== 'web') {
@@ -55,6 +56,9 @@ export default function RootLayout() {
           animation: Platform.OS === 'web' ? 'none' : 'slide_from_right',
         }}
       />
+
+      {/* "Fulano concluiu a O.S. #12" quando outra pessoa altera uma O.S. */}
+      <AvisoTempoReal />
     </KeyboardProvider>
   );
 }

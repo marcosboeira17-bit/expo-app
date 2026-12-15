@@ -19,6 +19,7 @@ import {
   buscarOrdensServico,
   OrdemServico,
 } from '../services/ordensServico';
+import { useAlteracoesOrdens } from '../services/tempoReal';
 
 type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida' | 'Arquivada';
 
@@ -98,6 +99,9 @@ export default function OrdensScreen() {
       carregar();
     }, [carregar])
   );
+
+  // Alguém alterou uma O.S.: atualiza a lista sem perder filtro e pesquisa.
+  useAlteracoesOrdens(() => { void carregar(); });
 
   const ordensFiltradas = ordens.filter(o => {
     const correspondeFiltro =

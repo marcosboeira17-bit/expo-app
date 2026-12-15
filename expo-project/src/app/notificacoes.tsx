@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarPerfilUsuario, sincronizarNotificacoes, SessaoInvalidaError } from '../services/auth';
 import { testarNotificacao } from '../services/notificacoes';
+import { useAlteracoesOrdens } from '../services/tempoReal';
 import {
   buscarNotificacoes, marcarNotificacaoLida, marcarTodasLidas,
   type EscopoNotificacoes, type NotificacaoOS,
@@ -73,6 +74,15 @@ export default function NotificacoesScreen() {
   }, [aba]);
 
   useFocusEffect(useCallback(() => { void carregar(); }, [carregar]));
+
+  // Alguém alterou uma O.S. (nova, concluída, pendente...): atualiza a lista.
+  useAlteracoesOrdens(() => {
+    if (!aba) return;
+    void buscarNotificacoes(aba).then((dados) => {
+      setItens(dados.itens);
+      setNaoLidas(dados.naoLidas);
+    }).catch(() => undefined);
+  });
 
   function abrirOrdem(item: NotificacaoOS) {
     if (item.paraMim && !item.lida) {

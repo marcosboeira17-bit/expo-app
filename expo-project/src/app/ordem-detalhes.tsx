@@ -31,6 +31,7 @@ import {
   type OrdemServico,
 } from '../services/ordensServico';
 import { marcarLidasDaOrdem } from '../services/historicoNotificacoes';
+import { useAlteracoesOrdens } from '../services/tempoReal';
 
 const AZUL = '#0d47a1';
 
@@ -94,6 +95,7 @@ export default function OrdemDetalhesScreen() {
   const [selecionandoFotos, setSelecionandoFotos] = useState(false);
   const [progressoFotos, setProgressoFotos] = useState<string | null>(null);
   const [versaoGaleria, setVersaoGaleria] = useState(0);
+  const [versaoFeedback, setVersaoFeedback] = useState(0);
   const selecaoEmCurso = useRef(false);
 
   // Edição da O.S. concluída (técnico executor, até 24h após concluir).
@@ -170,6 +172,26 @@ export default function OrdemDetalhesScreen() {
       };
     }, [id, tentativa])
   );
+
+  // Alguém alterou esta O.S. (web ou app): atualiza os dados na tela.
+  // Só troca a O.S. exibida; o que a pessoa está digitando (conclusão,
+  // edição, pendência, feedback) e as fotos escolhidas continuam.
+  useAlteracoesOrdens((alteracao) => {
+    const numero = Number(id);
+    if (!Number.isInteger(numero) || numero <= 0) return;
+    if (alteracao && alteracao.ordemServicoId !== numero) return;
+    // Envio meu em andamento: a própria resposta atualiza a tela.
+    if (operacao.current !== null) return;
+
+    const sessao = sessaoTela.current;
+    void buscarOrdemPorId(numero)
+      .then((dados) => { if (sessaoTela.current === sessao) setOrdem(dados); })
+      .catch(() => undefined);
+    if (!alteracao || alteracao.tipo === 'foto' || alteracao.tipo === 'concluida' || alteracao.tipo === 'editada') {
+      setVersaoGaleria((v) => v + 1);
+    }
+    if (!alteracao || alteracao.tipo === 'feedback') setVersaoFeedback((v) => v + 1);
+  });
 
   function solicitarInicio() {
     if (!ordem || ordem.status !== 'Nova' || iniciando) return;
@@ -821,7 +843,7 @@ export default function OrdemDetalhesScreen() {
 
           {/* FEEDBACK (nota de 1 a 5) — só depois de arquivada; aí todos avaliam */}
           {ordem.status === 'Arquivada' && (
-            <FeedbackOrdem key={`feedback-${ordem.id}-${ordem.status}`} ordemServicoId={ordem.id} />
+            <FeedbackOrdem key={`feedback-${ordem.id}-${ordem.status}`} ordemServicoId={ordem.id} versao={versaoFeedback} />
           )}
 
           {/* EVIDÊNCIAS FOTOGRÁFICAS — componente original, sem alterações */}

@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buscarResumo, ResumoDashboard } from '../services/dashboard';
 import { removerToken, sincronizarNotificacoes } from '../services/auth';
 import { contarNaoLidas } from '../services/historicoNotificacoes';
+import { useAlteracoesOrdens } from '../services/tempoReal';
 
 const AZUL = '#0d47a1';
 
@@ -96,6 +97,12 @@ export default function HomeScreen() {
       });
     }
   }, [carregarResumo]));
+
+  // Alguém alterou uma O.S.: atualiza os números sem mostrar carregando.
+  useAlteracoesOrdens(() => {
+    void buscarResumo().then(setResumo).catch(() => undefined);
+    void contarNaoLidas().then(setNaoLidas).catch(() => undefined);
+  });
 
   function sair() {
     Alert.alert(

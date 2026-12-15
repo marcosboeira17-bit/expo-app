@@ -32,9 +32,11 @@ function formatarDataUtc(valor: string | null) {
   });
 }
 
-export default function FeedbackOrdem({ ordemServicoId, onEnviado }: {
+export default function FeedbackOrdem({ ordemServicoId, onEnviado, versao = 0 }: {
   ordemServicoId: number;
   onEnviado?: (media: number | null, total: number) => void;
+  // Muda quando alguém dá feedback: recarrega a lista sem apagar o que está sendo digitado.
+  versao?: number;
 }) {
   const [dados, setDados] = useState<ListaFeedbacks | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -64,7 +66,7 @@ export default function FeedbackOrdem({ ordemServicoId, onEnviado }: {
     montado.current = true;
     void carregar();
     return () => { montado.current = false; };
-  }, [carregar]);
+  }, [carregar, versao]);
 
   const meu = dados?.feedbacks.find((f) => f.meu) ?? null;
 
