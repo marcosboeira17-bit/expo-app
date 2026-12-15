@@ -706,6 +706,7 @@ export default function OrdemDetalhesScreen() {
                       <CampoRedeCaixa
                         rede={redeEdicao}
                         caixa={caixaEdicao}
+                        cidade={ordem.localServico || undefined}
                         onChange={v => { setRedeEdicao(v.rede); setCaixaEdicao(v.caixa); }}
                         desabilitado={salvandoEdicao}
                       />

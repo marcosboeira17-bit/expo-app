@@ -13,7 +13,7 @@ import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import MapinhaNovaOrdem from '../components/MapinhaNovaOrdem';
-import { buscarRedesCaixas, chaveBusca } from '../services/redesCaixas';
+import { buscarRedesCaixas, chaveBusca, CIDADES_OS, daCidade } from '../services/redesCaixas';
 import type { PontoGps } from '../services/localizacao';
 type Opcao = { label: string; value: string };
 const AZUL = '#0d47a1';
@@ -149,12 +149,28 @@ export default function NovaOrdemScreen() {
   } | null>(null);
 
   // Caixa escolhida no mapinha: a rede vem da lista de redes/caixas do mapa.
+  // Local do serviço = cidade. Trocar a cidade tira rede/caixa de outra cidade.
+  async function escolherCidade(cidade: string) {
+    setLocalServico(cidade);
+    try {
+      const dados = await buscarRedesCaixas();
+      const r = dados.redes.find(x => chaveBusca(x.nome) === chaveBusca(rede));
+      const c = dados.caixas.find(x => chaveBusca(x.nome) === chaveBusca(caixa));
+      if (r && !daCidade(r, cidade)) setRede('');
+      if (c && !daCidade(c, cidade)) setCaixa('');
+    } catch {
+      // sem lista: o servidor confere ao salvar
+    }
+  }
+
   async function escolherCaixaDoMapa(nome: string) {
     try {
       const dados = await buscarRedesCaixas();
       const c = dados.caixas.find(x => chaveBusca(x.nome) === chaveBusca(nome));
       setCaixa(c?.nome ?? nome);
       setRede(c?.rede ?? '');
+      // A cidade acompanha a caixa escolhida no mapa.
+      if (c?.cidade) setLocalServico(c.cidade);
     } catch {
       setCaixa(nome);
     }
@@ -231,7 +247,7 @@ export default function NovaOrdemScreen() {
     if (salvando) return;
 
     if (!titulo.trim() || !localServico.trim() || !descricao.trim() || tipoServico === '') {
-      avisar('Campos obrigatórios', 'Preencha título, tipo de serviço, local e descrição.');
+      avisar('Campos obrigatórios', 'Preencha título, tipo de serviço, cidade e descrição.');
       return;
     }
     if (titulo.trim().length > 100 || rede.trim().length > 100 || caixa.trim().length > 50) {
@@ -302,7 +318,7 @@ export default function NovaOrdemScreen() {
           <Campo label="Título *" value={titulo} onChangeText={setTitulo} placeholder="Título da solicitação" maxLength={100} />
           <Seletor label="Prioridade *" valor={prioridade} opcoes={PRIORIDADES} onSelecionar={setPrioridade} />
           <Seletor label="Tipo do serviço *" valor={tipoServico} opcoes={TIPOS_SERVICO} onSelecionar={setTipoServico} placeholder="Selecione o tipo de serviço" />
-          <Campo label="Local do serviço *" value={localServico} onChangeText={setLocalServico} placeholder="Localização da O.S." />
+          <Seletor label="Local do serviço (cidade) *" valor={localServico} opcoes={CIDADES_OS.map(c => ({ label: c, value: c }))} onSelecionar={c => void escolherCidade(c)} placeholder="Selecione a cidade" />
           <Campo label="Descrição do problema *" value={descricao} onChangeText={setDescricao} multiline placeholder="Descreva o serviço necessário" />
           <Campo label="Observações / Solicitação" value={observacoes} onChangeText={setObservacoes} multiline />
         </Secao>
@@ -323,6 +339,7 @@ export default function NovaOrdemScreen() {
           <CampoRedeCaixa
             rede={rede}
             caixa={caixa}
+            cidade={localServico}
             onChange={v => { setRede(v.rede); setCaixa(v.caixa); }}
             desabilitado={salvando}
           />

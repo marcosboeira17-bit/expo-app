@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { buscarRedesCaixas, chaveBusca, type RedesCaixas } from '../services/redesCaixas';
+import { buscarRedesCaixas, chaveBusca, cidadeDaLista, daCidade, type RedesCaixas } from '../services/redesCaixas';
 
 // ==========================================
 // CAMPOS REDE E CAIXA COM PESQUISA
@@ -12,17 +12,20 @@ import { buscarRedesCaixas, chaveBusca, type RedesCaixas } from '../services/red
 // Abrem uma lista com as redes e caixas importadas no mapa, com
 // pesquisa pelo nome. Não dá para digitar uma rede/caixa que não existe.
 // Escolher a caixa preenche a rede.
+// cidade: com Taquara/Parobé, só as redes e caixas dela; '' = escolha a
+// cidade primeiro; texto livre (O.S. antiga) ou sem a prop = todas.
 
 const AZUL = '#0d47a1';
 const MAX_ITENS = 150;
 
 type Item = { chave: string; nome: string; detalhe: string; rede?: string | null };
 
-export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = false }: {
+export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = false, cidade }: {
   rede: string;
   caixa: string;
   onChange: (valores: { rede: string; caixa: string }) => void;
   desabilitado?: boolean;
+  cidade?: string;
 }) {
   const [dados, setDados] = useState<RedesCaixas | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -44,6 +47,8 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
   useEffect(() => { void carregar(); }, []);
 
   const semCadastro = dados !== null && dados.caixas.length === 0;
+  const semCidade = cidade !== undefined && !cidade.trim();
+  const cidadeFiltro = cidade ? cidadeDaLista(cidade, dados?.cidades) : null;
 
   function escolher(tipo: 'rede' | 'caixa', item: Item | null) {
     setAberto(null);
@@ -76,17 +81,24 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
     );
   }
 
+  const totalRedes = dados ? dados.redes.filter(r => daCidade(r, cidadeFiltro)).length : 0;
+  const totalCaixas = dados ? dados.caixas.filter(c => daCidade(c, cidadeFiltro)).length : 0;
+
   return (
     <View>
-      <Botao label="Rede" valor={rede} placeholder="Pesquisar rede (ex.: IN3)"
-        carregando={carregando} desabilitado={desabilitado}
+      <Botao label="Rede" valor={rede}
+        placeholder={semCidade ? 'Escolha a cidade primeiro' : 'Pesquisar rede (ex.: IN3)'}
+        carregando={carregando} desabilitado={desabilitado || (semCidade && !rede)}
         onPress={() => setAberto('rede')} onLimpar={rede ? () => escolher('rede', null) : undefined} />
-      <Botao label="Caixa" valor={caixa} placeholder="Pesquisar caixa pelo nome"
-        carregando={carregando} desabilitado={desabilitado}
+      <Botao label="Caixa" valor={caixa}
+        placeholder={semCidade ? 'Escolha a cidade primeiro' : 'Pesquisar caixa pelo nome'}
+        carregando={carregando} desabilitado={desabilitado || (semCidade && !caixa)}
         onPress={() => setAberto('caixa')} onLimpar={caixa ? () => escolher('caixa', null) : undefined} />
       {!carregando && dados && (
         <Text style={styles.ajuda}>
-          {dados.redes.length} redes e {dados.caixas.length} caixas do mapa. Ao escolher a caixa, a rede é preenchida.
+          {semCidade
+            ? 'Escolha a cidade no Local do serviço para ver as redes e caixas dela.'
+            : `${totalRedes} redes e ${totalCaixas} caixas${cidadeFiltro ? ` de ${cidadeFiltro}` : ' do mapa'}. Ao escolher a caixa, a rede é preenchida.`}
         </Text>
       )}
 
@@ -95,6 +107,7 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
           tipo={aberto}
           dados={dados}
           rede={rede}
+          cidade={cidadeFiltro}
           onFechar={() => setAberto(null)}
           onEscolher={item => escolher(aberto, item)}
         />
@@ -103,10 +116,11 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
   );
 }
 
-function ListaPesquisa({ tipo, dados, rede, onFechar, onEscolher }: {
+function ListaPesquisa({ tipo, dados, rede, cidade, onFechar, onEscolher }: {
   tipo: 'rede' | 'caixa';
   dados: RedesCaixas;
   rede: string;
+  cidade: string | null;
   onFechar: () => void;
   onEscolher: (item: Item) => void;
 }) {
@@ -121,14 +135,14 @@ function ListaPesquisa({ tipo, dados, rede, onFechar, onEscolher }: {
     const bate = (s: string) => termos.every(t => s.includes(t));
     const todos: Item[] = tipo === 'rede'
       ? dados.redes
-          .filter(r => bate(chaveBusca(`${r.nome} ${r.olt ?? ''}`)))
+          .filter(r => daCidade(r, cidade) && bate(chaveBusca(`${r.nome} ${r.olt ?? ''}`)))
           .map(r => ({
             chave: r.nome,
             nome: r.nome,
             detalhe: [r.olt ? `OLT ${r.olt}` : null, `${r.caixas} caixa(s)`].filter(Boolean).join(' · '),
           }))
       : dados.caixas
-          .filter(c => (!filtrarRede || chaveBusca(c.rede) === chaveBusca(redeAtual!.nome)) &&
+          .filter(c => daCidade(c, cidade) && (!filtrarRede || chaveBusca(c.rede) === chaveBusca(redeAtual!.nome)) &&
             bate(chaveBusca(`${c.nome} ${c.endereco ?? ''}`)))
           .map(c => ({
             chave: c.nome,
@@ -137,7 +151,7 @@ function ListaPesquisa({ tipo, dados, rede, onFechar, onEscolher }: {
             detalhe: [c.rede ? `Rede ${c.rede}` : 'Sem rede', c.endereco].filter(Boolean).join(' · '),
           }));
     return { itens: todos.slice(0, MAX_ITENS), total: todos.length };
-  }, [texto, tipo, dados, filtrarRede, redeAtual]);
+  }, [texto, tipo, dados, filtrarRede, redeAtual, cidade]);
 
   return (
     <Modal visible animationType="slide" onRequestClose={onFechar}>
@@ -146,7 +160,9 @@ function ListaPesquisa({ tipo, dados, rede, onFechar, onEscolher }: {
           <TouchableOpacity onPress={onFechar} accessibilityLabel="Fechar">
             <Ionicons name="arrow-back" size={24} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.modalTitulo}>{tipo === 'rede' ? 'Escolher rede' : 'Escolher caixa'}</Text>
+          <Text style={styles.modalTitulo}>
+            {tipo === 'rede' ? 'Escolher rede' : 'Escolher caixa'}{cidade ? ` · ${cidade}` : ''}
+          </Text>
         </View>
         <View style={styles.pesquisa}>
           <Ionicons name="search" size={18} color="#64748b" />

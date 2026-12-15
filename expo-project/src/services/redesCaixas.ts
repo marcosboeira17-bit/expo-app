@@ -10,9 +10,15 @@ const API_URL =
 // Lista as redes e caixas importadas no mapa. Os campos Rede e Caixa
 // da O.S. só aceitam um item desta lista (o servidor confere de novo).
 
-export type RedeMapa = { nome: string; olt: string | null; caixas: number };
-export type CaixaMapa = { nome: string; rede: string | null; endereco: string | null };
-export type RedesCaixas = { redes: RedeMapa[]; caixas: CaixaMapa[] };
+// Cada rede e caixa tem a cidade (Taquara/Parobé): o "Local do serviço" da O.S.
+// é a cidade, e só as redes dela aparecem.
+
+export type RedeMapa = { nome: string; olt: string | null; caixas: number; cidade: string | null };
+export type CaixaMapa = { nome: string; rede: string | null; endereco: string | null; cidade: string | null };
+export type RedesCaixas = { cidades: string[]; redes: RedeMapa[]; caixas: CaixaMapa[] };
+
+// Usada enquanto a lista do servidor não chega (ou servidor antigo sem cidades).
+export const CIDADES_OS = ['Taquara', 'Parobé'];
 
 let cache: RedesCaixas | null = null;
 
@@ -30,11 +36,13 @@ export async function buscarRedesCaixas(forcar = false): Promise<RedesCaixas> {
 
   const dados = await resposta.json();
   cache = {
-    redes: (dados.redes ?? []) as RedeMapa[],
+    cidades: Array.isArray(dados.cidades) && dados.cidades.length > 0 ? dados.cidades : CIDADES_OS,
+    redes: ((dados.redes ?? []) as RedeMapa[]).map(r => ({ ...r, cidade: r.cidade ?? null })),
     caixas: ((dados.caixas ?? []) as (string | null)[][]).map(c => ({
       nome: c[0] ?? '',
       rede: c[1] ?? null,
       endereco: c[2] ?? null,
+      cidade: c[3] ?? null,
     })),
   };
   return cache;
@@ -48,4 +56,16 @@ export function chaveBusca(texto: string | null | undefined): string {
     .replace(/\s+/g, ' ')
     .trim()
     .toUpperCase();
+}
+
+// Cidade da lista com a grafia certa ("parobe" -> "Parobé"), ou null para texto livre (O.S. antiga).
+export function cidadeDaLista(texto: string | null | undefined, cidades: string[] = CIDADES_OS): string | null {
+  const k = chaveBusca(texto);
+  if (!k) return null;
+  return cidades.find(c => chaveBusca(c) === k) ?? null;
+}
+
+// A rede/caixa é da cidade? Sem cidade escolhida ou item sem cidade, vale.
+export function daCidade(item: { cidade: string | null }, cidade: string | null): boolean {
+  return !cidade || !item.cidade || chaveBusca(item.cidade) === chaveBusca(cidade);
 }
