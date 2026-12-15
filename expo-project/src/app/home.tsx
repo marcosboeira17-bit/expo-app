@@ -160,12 +160,6 @@ export default function HomeScreen() {
       <Ionicons name="log-out-outline" size={25} color="#fff" />
     </TouchableOpacity>
   );
-  const boasVindas = (
-    <View style={styles.boasVindas}>
-      <Text style={styles.saudacao}>Painel de controle</Text>
-      <Text style={styles.mensagem}>Acompanhe e gerencie suas ordens de serviço.</Text>
-    </View>
-  );
   const rede = (
     <Image
       source={require('../../assets/images/rede-balanceada.png')}
@@ -216,24 +210,22 @@ export default function HomeScreen() {
           </View>
 
           {largo ? (
-            // Tablet: marca e título à esquerda, esquema da rede balanceada à direita.
+            // Tablet: marca à esquerda, esquema da rede balanceada à direita.
             <View style={styles.headerLargo}>
               <View style={styles.colunaMarca}>
                 {marca}
-                {boasVindas}
               </View>
               <View style={styles.redeLargo}>{rede}</View>
               {botaoSair}
             </View>
           ) : (
-            // Celular: esquema da rede entre a marca e o título.
+            // Celular: esquema da rede embaixo da marca.
             <>
               <View style={styles.headerSuperior}>
                 {marca}
                 {botaoSair}
               </View>
               <View style={styles.redeEstreito}>{rede}</View>
-              {boasVindas}
             </>
           )}
         </View>
@@ -569,7 +561,7 @@ const styles = StyleSheet.create({
 
   colunaMarca: {
     width: 300,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
   },
 
   redeLargo: {
@@ -588,22 +580,8 @@ const styles = StyleSheet.create({
     height: '100%',
   },
 
-  boasVindas: {
-    marginTop: 20,
-  },
 
-  saudacao: {
-    color: '#fff',
-    fontSize: 19,
-    fontWeight: 'bold',
-  },
 
-  mensagem: {
-    color: '#dbeafe',
-    fontSize: 12,
-    marginTop: 4,
-    lineHeight: 18,
-  },
 
   faixaStatus: {
     position: 'absolute',
