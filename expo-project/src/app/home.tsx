@@ -438,6 +438,36 @@ export default function HomeScreen() {
           />
         </TouchableOpacity>
 
+        <TouchableOpacity
+          style={styles.acao}
+          onPress={() => router.push('/guia-tecnico')}
+          activeOpacity={0.8}
+        >
+          <View style={styles.acaoIcone}>
+            <Ionicons
+              name="book-outline"
+              size={26}
+              color={AZUL}
+            />
+          </View>
+
+          <View style={styles.acaoTexto}>
+            <Text style={styles.acaoTitulo}>
+              Guia técnico
+            </Text>
+
+            <Text style={styles.acaoDescricao}>
+              Redes, cores das fibras e perdas
+            </Text>
+          </View>
+
+          <Ionicons
+            name="chevron-forward"
+            size={20}
+            color="#94a3b8"
+          />
+        </TouchableOpacity>
+
         <View style={styles.rodape}>
           <Image
             source={require('../../assets/images/logo.png')}
