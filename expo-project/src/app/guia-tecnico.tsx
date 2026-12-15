@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const AZUL = '#0d47a1';
 const AZUL_ESCURO = '#0a1f4d';
 const LARANJA = '#c2410c';
+const VERDE = '#16a34a';
+const AMARELO = '#ca8a04';
 type Icone = React.ComponentProps<typeof Ionicons>['name'];
 
 const CORES_FIBRAS: { nome: string; cor: string }[] = [
@@ -130,42 +132,46 @@ export default function GuiaTecnicoScreen() {
       <ScrollView contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 25 }]}>
         <Secao icone="git-network-outline" titulo="Rede balanceada comum"
           aberta={!!abertas.rede} onAlternar={() => alternar('rede')}>
-          <Desenho fonte={require('../../assets/images/rede-balanceada.png')}
-            descricao="Esquema de rede balanceada: OLT, splitter 1/2, CEO 1 e CEO 2 com splitter 1/8 e 8 CTOs cada, todas com -18 dBm" />
+          <Desenho fonte={require('../../assets/images/rede-balanceada-comum-fibras.png')}
+            proporcao={720 / 2400}
+            descricao="Rede balanceada comum: PON 1 na fibra verde até o splitter 1/2 da CEO 1; uma perna vai para o splitter 1/8 da CEO 1 e a outra segue na verde até o splitter 1/8 da CEO 2. Fibras amarelas de reserva." />
           <Paragrafo>
-            A <Text style={styles.negrito}>OLT</Text> manda o sinal pela porta <Text style={styles.negrito}>PON 1</Text>.
-            O primeiro <Text style={styles.negrito}>splitter 1/2</Text> divide esse sinal em dois ramos iguais
-            (perde 3,7 dB): um vai para a <Text style={styles.negrito}>CEO 1</Text> e o outro para a <Text style={styles.negrito}>CEO 2</Text>.
+            Uma PON alimenta as duas CEOs. A <Text style={styles.negrito}>PON 1</Text> chega na <Text style={styles.negrito}>CEO 1</Text> pela fibra <Text style={[styles.negrito, { color: VERDE }]}>verde</Text> e
+            entra no <Text style={styles.negrito}>splitter 1/2</Text> (−3,7 dB).
           </Paragrafo>
           <Paragrafo>
-            Dentro de cada CEO, um <Text style={styles.negrito}>splitter 1/8</Text> divide de novo (perde 10,5 dB)
-            e alimenta <Text style={styles.negrito}>8 CTOs</Text>. Assim, uma PON atende 16 CTOs.
+            Uma perna do 1/2 alimenta o <Text style={styles.negrito}>splitter 1/8</Text> da CEO 1. A outra perna segue na fibra <Text style={[styles.negrito, { color: VERDE }]}>verde</Text> até
+            a <Text style={styles.negrito}>CEO 2</Text> e liga no splitter 1/8 dela (−10,5 dB). Cada 1/8 alimenta <Text style={styles.negrito}>8 CTOs</Text>.
           </Paragrafo>
           <Paragrafo>
-            É <Text style={styles.negrito}>balanceada</Text> porque todos os ramos passam pelos mesmos splitters:
-            a perda é igual em todos os caminhos (3,7 + 10,5 = 14,2 dB), então todas as CTOs
-            ficam com o mesmo sinal, cerca de <Text style={styles.negrito}>−18 dBm</Text> no exemplo.
-            Uma CTO com sinal bem diferente das outras indica problema no caminho dela.
+            A fibra <Text style={[styles.negrito, { color: AMARELO }]}>amarela</Text> entre a CEO 1 e a CEO 2 é <Text style={styles.negrito}>reserva</Text>. A <Text style={[styles.negrito, { color: AMARELO }]}>amarela</Text> que vem da OLT até a CEO 1 fica
+            guardada para <Text style={styles.negrito}>dobrar a rede</Text> (veja a rede balanceada dobrada).
+          </Paragrafo>
+          <Paragrafo>
+            É <Text style={styles.negrito}>balanceada</Text> porque todos os ramos passam pelos mesmos splitters: a perda é igual em
+            todos os caminhos (3,7 + 10,5 = 14,2 dB), então todas as CTOs ficam com o mesmo sinal,
+            cerca de <Text style={styles.negrito}>−18 dBm</Text> no exemplo. Uma CTO com sinal bem diferente das outras indica
+            problema no caminho dela.
           </Paragrafo>
         </Secao>
 
-        <Secao icone="git-branch-outline" titulo="Rede balanceada duplicada"
-          aberta={!!abertas.duplicada} onAlternar={() => alternar('duplicada')}>
-          <Desenho fonte={require('../../assets/images/rede-balanceada-duplicada.png')}
-            descricao="Esquema de rede balanceada duplicada: OLT com PON 1 para a CEO 1 e PON 2 pela fibra verde para a CEO 2, cada CEO com splitter 1/8 e 8 CTOs com splitter 1/16" />
+        <Secao icone="git-branch-outline" titulo="Rede balanceada dobrada"
+          aberta={!!abertas.dobrada} onAlternar={() => alternar('dobrada')}>
+          <Desenho fonte={require('../../assets/images/rede-balanceada-dobrada.png')}
+            proporcao={720 / 2400}
+            descricao="Rede balanceada dobrada: PON 1 na fibra verde até o splitter 1/8 da CEO 1; PON 2 na fibra amarela até a CEO 1, fusão, e segue na verde até o splitter 1/8 da CEO 2. CTOs com splitter 1/16." />
           <Paragrafo>
-            Aqui não há splitter 1/2: cada CEO recebe uma <Text style={styles.negrito}>PON só dela</Text>.
-            A <Text style={styles.negrito}>PON 1</Text> vai para a <Text style={styles.negrito}>CEO 1</Text> e
-            a <Text style={styles.negrito}>PON 2</Text> chega pela <Text style={[styles.negrito, { color: '#16a34a' }]}>fibra verde</Text> na <Text style={styles.negrito}>CEO 2</Text>.
+            Aqui cada PON alimenta uma CEO, sem splitter 1/2. A <Text style={styles.negrito}>PON 1</Text> vai na fibra <Text style={[styles.negrito, { color: VERDE }]}>verde</Text> até
+            o <Text style={styles.negrito}>splitter 1/8</Text> da <Text style={styles.negrito}>CEO 1</Text>.
           </Paragrafo>
           <Paragrafo>
-            Em cada CEO, um <Text style={styles.negrito}>splitter 1/8</Text> (−10,5 dB) alimenta <Text style={styles.negrito}>8 CTOs</Text>,
-            e cada CTO tem um <Text style={styles.negrito}>splitter 1/16</Text> (−13,7 dB) para os clientes.
+            A <Text style={styles.negrito}>PON 2</Text> vai na fibra <Text style={[styles.negrito, { color: AMARELO }]}>amarela</Text> até a CEO 1, passa direto (fusão) e segue na fibra <Text style={[styles.negrito, { color: VERDE }]}>verde</Text> até
+            o splitter 1/8 da <Text style={styles.negrito}>CEO 2</Text>, no mesmo padrão da rede balanceada comum. A <Text style={[styles.negrito, { color: AMARELO }]}>amarela</Text> entre as
+            CEOs continua de reserva.
           </Paragrafo>
           <Paragrafo>
-            Continua balanceada: todo cliente passa por 1/8 + 1/16, então a perda dos splitters é
+            Como cada PON atende metade das CTOs, as CTOs usam <Text style={styles.negrito}>splitter 1/16</Text> (−13,7 dB). A perda é
             igual em todos os ramos: 10,5 + 13,7 = <Text style={styles.negrito}>24,2 dB</Text>.
-            Cada PON atende 8 CTOs × 16 = 128 clientes.
           </Paragrafo>
         </Secao>
 
