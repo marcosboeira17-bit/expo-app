@@ -3,7 +3,6 @@ import {
   View,
   Text,
   Image,
-  ScrollView,
   RefreshControl,
   ActivityIndicator,
   TouchableOpacity,
@@ -11,6 +10,7 @@ import {
   StatusBar,
   Alert,
   Platform,
+  Animated,
   useWindowDimensions,
 } from 'react-native';
 
@@ -68,6 +68,9 @@ function CardResumo({
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: larguraTela } = useWindowDimensions();
+  // Rolagem: a faixa grande sobe junto com a tela e uma barra compacta aparece no topo.
+  const [rolagem] = useState(() => new Animated.Value(0));
+  const [alturaFaixa, setAlturaFaixa] = useState(300);
   const [resumo, setResumo] = useState<ResumoDashboard | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
@@ -168,7 +171,7 @@ export default function HomeScreen() {
       source={require('../../assets/images/rede-balanceada.png')}
       style={{ width: larguraRede, height: alturaRede }}
       resizeMode="contain"
-      accessibilityLabel="Esquema de rede balanceada: OLT, splitter 1/2, duas CTO 1/8 e 16 ONUs com o mesmo sinal"
+      accessibilityLabel="Esquema de rede balanceada: OLT, splitter 1/2, CEO 1 e CEO 2 com splitter 1/8 e 8 CTOs cada, todas com -18 dBm"
     />
   );
 
@@ -179,46 +182,13 @@ export default function HomeScreen() {
         backgroundColor={AZUL_ESCURO}
       />
 
-      <View
-        style={[
-          styles.header,
-          { paddingTop: insets.top + 12 },
-        ]}
-      >
-        {/* Fundo azul-marinho em degradê, no estilo da capa do app. */}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Image
-            source={require('../../assets/images/faixa-gradiente.png')}
-            style={styles.fundoFaixa}
-            resizeMode="stretch"
-          />
-        </View>
-
-        {largo ? (
-          // Tablet: marca e título à esquerda, esquema da rede balanceada à direita.
-          <View style={styles.headerLargo}>
-            <View style={styles.colunaMarca}>
-              {marca}
-              {boasVindas}
-            </View>
-            <View style={styles.redeLargo}>{rede}</View>
-            {botaoSair}
-          </View>
-        ) : (
-          // Celular: esquema da rede entre a marca e o título.
-          <>
-            <View style={styles.headerSuperior}>
-              {marca}
-              {botaoSair}
-            </View>
-            <View style={styles.redeEstreito}>{rede}</View>
-            {boasVindas}
-          </>
-        )}
-      </View>
-
-      <ScrollView
+      <Animated.ScrollView
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: rolagem } } }],
+          { useNativeDriver: true },
+        )}
         refreshControl={
           <RefreshControl
             refreshing={atualizando}
@@ -227,11 +197,48 @@ export default function HomeScreen() {
             tintColor={AZUL}
           />
         }
-        contentContainerStyle={[
-          styles.conteudo,
-          { paddingBottom: insets.bottom + 30 },
-        ]}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
       >
+        <View
+          style={[
+            styles.header,
+            { paddingTop: insets.top + 12 },
+          ]}
+          onLayout={e => setAlturaFaixa(e.nativeEvent.layout.height)}
+        >
+          {/* Fundo azul-marinho em degradê, no estilo da capa do app. */}
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Image
+              source={require('../../assets/images/faixa-gradiente.png')}
+              style={styles.fundoFaixa}
+              resizeMode="stretch"
+            />
+          </View>
+
+          {largo ? (
+            // Tablet: marca e título à esquerda, esquema da rede balanceada à direita.
+            <View style={styles.headerLargo}>
+              <View style={styles.colunaMarca}>
+                {marca}
+                {boasVindas}
+              </View>
+              <View style={styles.redeLargo}>{rede}</View>
+              {botaoSair}
+            </View>
+          ) : (
+            // Celular: esquema da rede entre a marca e o título.
+            <>
+              <View style={styles.headerSuperior}>
+                {marca}
+                {botaoSair}
+              </View>
+              <View style={styles.redeEstreito}>{rede}</View>
+              {boasVindas}
+            </>
+          )}
+        </View>
+
+        <View style={styles.conteudo}>
         <Text style={styles.tituloSecao}>
           Visão geral
         </Text>
@@ -454,7 +461,48 @@ export default function HomeScreen() {
             Gerenciamento de Infraestrutura Óptica
           </Text>
         </View>
-      </ScrollView>
+        </View>
+      </Animated.ScrollView>
+
+      {/* Faixa do status bar sempre escura (o conteúdo passa por baixo ao rolar). */}
+      <View style={[styles.faixaStatus, { height: insets.top }]} pointerEvents="none" />
+
+      {/* Barra compacta: desce quando a faixa grande sai da tela. */}
+      <Animated.View
+        style={[
+          styles.barraCompacta,
+          {
+            paddingTop: insets.top,
+            height: insets.top + 56,
+            transform: [{
+              translateY: rolagem.interpolate({
+                inputRange: [Math.max(0, alturaFaixa - 120), Math.max(1, alturaFaixa - 56)],
+                outputRange: [-(insets.top + 56), 0],
+                extrapolate: 'clamp',
+              }),
+            }],
+          },
+        ]}
+      >
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Image
+            source={require('../../assets/images/faixa-gradiente.png')}
+            style={styles.fundoFaixa}
+            resizeMode="stretch"
+          />
+        </View>
+        <Image
+          source={require('../../assets/images/logo.png')}
+          style={styles.logoCompacto}
+          resizeMode="contain"
+        />
+        <View style={styles.marcaTexto}>
+          <Text style={styles.tituloCompacto}>Painel de controle</Text>
+          <Text style={styles.descricaoSistema}>INFRA SYSTEM</Text>
+        </View>
+        {botaoSair}
+      </Animated.View>
+
     </View>
   );
 }
@@ -555,6 +603,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 4,
     lineHeight: 18,
+  },
+
+  faixaStatus: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: AZUL_ESCURO,
+    zIndex: 1,
+  },
+
+  barraCompacta: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2,
+    elevation: 6,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    backgroundColor: AZUL_ESCURO,
+  },
+
+  logoCompacto: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+  },
+
+  tituloCompacto: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 
   conteudo: {
