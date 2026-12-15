@@ -528,12 +528,10 @@
       if (p.olt) linhas.push('OLT: ' + p.olt);
       var endereco = [p.rua, p.bairro, p.cidade].filter(Boolean).join(', ');
       if (endereco) linhas.push((p.rua ? 'Endereço: ' : 'Cidade: ') + endereco);
-      if (p.fabricante) linhas.push('Fabricante: ' + p.fabricante);
-      if (p.poste) linhas.push('Poste: ' + p.poste);
+      // Fabricante, poste e coordenadas continuam nos dados, mas não aparecem no cartão (pedido do Marcos).
       var botoes = [];
       if (coord) {
         var lat = coord[1].toFixed(6), lon = coord[0].toFixed(6);
-        linhas.push('Local: ' + lat + ', ' + lon);
         botoes.push({
           texto: 'Como chegar',
           acao: function () { abrirLink('https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon); }
