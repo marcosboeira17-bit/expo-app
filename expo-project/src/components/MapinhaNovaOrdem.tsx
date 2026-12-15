@@ -41,7 +41,7 @@ export default function MapinhaNovaOrdem({ caixa, onEscolherCaixa, localizacao, 
       <View style={[styles.moldura, { height: grande ? 460 : 260 }]}>
         <MapaWebView
           dentroDeRolagem
-          extras={{ compacto: true, escolherCaixa: true, iniciarNaLocalizacao: true }}
+          extras={{ compacto: true, semFiltros: true, escolherCaixa: true, iniciarNaLocalizacao: true }}
           aoLocalizar={setPosicao}
           aoEscolherCaixa={escolher}
         />

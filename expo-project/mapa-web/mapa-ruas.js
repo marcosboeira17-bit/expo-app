@@ -72,6 +72,8 @@
       '.mr-aviso{position:absolute;left:50%;transform:translateX(-50%);bottom:28px;z-index:1;background:rgba(0,0,0,.7);color:#fff;font-size:13px;padding:6px 12px;border-radius:14px;display:none;max-width:90%;text-align:center}',
       '.mr-carregando{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;background:rgba(29,34,48,.7);color:#fff;font-size:15px}',
       '.mr-carregando.ativo{display:flex}',
+      '.mr-compacto .mr-topo{right:52px}',
+      '.mr-compacto .mr-busca{max-width:none}',
       '.mr-compacto .mr-cartao{bottom:8px;left:6px;right:6px;padding:10px 12px;max-height:calc(100% - 62px);overflow-y:auto}',
       '.mr-compacto .mr-cartao h3{font-size:16px}',
       '.mr-compacto .mr-cartao p{font-size:13px}',
@@ -228,6 +230,8 @@
 
     busca.appendChild(campo);
     busca.appendChild(listaResultados);
+    // semFiltros: só a pesquisa no topo (ex.: mapinha da Nova O.S. do app).
+    if (opcoes.semFiltros) barraCidades.style.display = 'none';
     topo.appendChild(barraCidades);
     topo.appendChild(busca);
 

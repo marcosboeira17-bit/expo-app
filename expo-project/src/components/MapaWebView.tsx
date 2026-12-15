@@ -23,6 +23,8 @@ export type Localizado = { lat: number; lon: number; precisao: number; perto: Ca
 export type OpcoesExtrasMapa = {
   // Mapa pequeno: cartão menor, que rola dentro do mapa.
   compacto?: boolean;
+  // Esconde os botões de filtro (CTO, CEO...): fica só a pesquisa.
+  semFiltros?: boolean;
   // Mostra "Usar esta caixa na O.S." no cartão da caixa.
   escolherCaixa?: boolean;
   // Abre já na posição do aparelho (GPS) em vez da cidade inteira.
