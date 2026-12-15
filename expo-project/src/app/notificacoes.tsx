@@ -184,7 +184,7 @@ export default function NotificacoesScreen() {
               <Text style={styles.secao}>Avisos de ordens de serviço</Text>
               <Text style={styles.texto}>{projetista
                 ? 'Receba avisos quando uma ordem for concluída e precisar da sua revisão, com o som padrão do Android.'
-                : 'Receba avisos de novas ordens atribuídas a você, com o som padrão do Android.'}</Text>
+                : 'Receba avisos de novas ordens atribuídas a você e de ordens que voltaram como pendentes, com o som padrão do Android.'}</Text>
               {android ? <>
                 <TouchableOpacity style={[styles.botao, ocupado && styles.desabilitado]} disabled={ocupado} onPress={() => void executar('registrar')}>
                   <Ionicons name="phone-portrait-outline" size={22} color="#fff" /><Text style={styles.botaoTexto}>Registrar / atualizar dispositivo</Text>

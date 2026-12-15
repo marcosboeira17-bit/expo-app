@@ -13,7 +13,7 @@ export type NotificacaoOS = {
   tituloOrdem: string;
   statusOrdem: string;
   prioridadeOrdem: string;
-  tipo: 'atribuida' | 'reatribuida' | 'concluida' | string;
+  tipo: 'atribuida' | 'reatribuida' | 'concluida' | 'pendente' | string;
   mensagem: string;
   dataCriacao: string;
   lida: boolean;

@@ -33,7 +33,7 @@ export default function RootLayout() {
       const abrir = (resposta: { notification: { request: { content: { data?: Record<string, unknown> | null } } } } | null) => {
         const dados = resposta?.notification.request.content.data;
         const id = Number(dados?.ordemServicoId);
-        if ((dados?.tipo === 'nova-os' || dados?.tipo === 'os-concluida') && Number.isInteger(id) && id > 0) {
+        if ((dados?.tipo === 'nova-os' || dados?.tipo === 'os-concluida' || dados?.tipo === 'os-pendente') && Number.isInteger(id) && id > 0) {
           router.push({ pathname: '/ordem-detalhes', params: { id: String(id) } });
         }
       };
