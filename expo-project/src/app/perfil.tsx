@@ -178,6 +178,8 @@ export default function PerfilScreen() {
             {!!erroSaida && <Text style={styles.erro}>{erroSaida}</Text>}
           </View>
           <Text style={styles.rodape}>INFRA SYSTEM • Gestão de infraestrutura óptica</Text>
+          {/* Crédito exigido pela licença dos dados do mapa (ODbL); o mapa não mostra o botão ⓘ. */}
+          <Text style={[styles.rodape, { marginTop: 4, fontSize: 11 }]}>Dados do mapa: © colaboradores do OpenStreetMap</Text>
         </ScrollView>
       )}
     </View>

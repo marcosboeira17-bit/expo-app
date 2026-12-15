@@ -282,7 +282,9 @@
       fitBoundsOptions: { padding: 20 },
       maxZoom: 19.5,
       minZoom: 9,
-      attributionControl: { compact: true },
+      // Sem o botão ⓘ no mapa: o crédito do OpenStreetMap (ODbL) fica no texto
+      // embaixo do mapa no web e em Meu perfil no app.
+      attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false
     });
