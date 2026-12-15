@@ -337,28 +337,23 @@ export function liberarFonteFoto(
 }
 
 // ==========================================
-// POST - ENVIAR FOTOGRAFIA
+// ANEXAR FOTOGRAFIA A UM FORMULÁRIO
 // ==========================================
+// Usado no envio avulso e na criação da O.S. (fotos junto).
 
-export async function enviarFoto(
-  ordemServicoId: number,
+export async function anexarFotoFormulario(
+  formulario: FormData,
+  campo: string,
   uri: string,
   nomeArquivo: string,
-  tipoConteudo: string,
-  descricao?: string
+  tipoConteudo: string
 ): Promise<void> {
-
-  validarId(ordemServicoId);
 
   if (!uri) {
     throw new Error(
       'Nenhuma fotografia foi selecionada.'
     );
   }
-
-  const token = await autenticar();
-
-  const formulario = new FormData();
 
   // ========================================
   // EXPO WEB
@@ -377,7 +372,7 @@ export async function enviarFoto(
     const blob = await respostaArquivo.blob();
 
     formulario.append(
-      'arquivo',
+      campo,
       blob,
       nomeArquivo
     );
@@ -407,11 +402,38 @@ export async function enviarFoto(
       `foto-${Date.now()}.${obterExtensao(tipoConteudo)}`;
 
     formulario.append(
-      'arquivo',
+      campo,
       arquivo,
       nome
     );
   }
+}
+
+// ==========================================
+// POST - ENVIAR FOTOGRAFIA
+// ==========================================
+
+export async function enviarFoto(
+  ordemServicoId: number,
+  uri: string,
+  nomeArquivo: string,
+  tipoConteudo: string,
+  descricao?: string
+): Promise<void> {
+
+  validarId(ordemServicoId);
+
+  const token = await autenticar();
+
+  const formulario = new FormData();
+
+  await anexarFotoFormulario(
+    formulario,
+    'arquivo',
+    uri,
+    nomeArquivo,
+    tipoConteudo
+  );
 
   if (descricao?.trim()) {
     formulario.append(

@@ -360,12 +360,25 @@ export default function OrdemDetalhesScreen() {
     }
   }
 
+  // Mínimo de fotos do serviço: as já enviadas por técnicos + as selecionadas.
+  function fotosFaltandoParaConcluir() {
+    const minimo = ordem?.minimoFotosConclusao ?? 2;
+    return Math.max(0, minimo - (ordem?.fotosServico ?? 0) - fotosFechamento.length);
+  }
+
   function solicitarConclusao() {
     if (!ordem || (ordem.status !== 'EmAndamento' && ordem.status !== 'Pendente') || !ordem.podeConcluir || operacao.current !== null || selecaoEmCurso.current) return;
     setSucesso(null);
     setErroInicio(null);
     if (!servicoExecutado.trim()) {
       setErroInicio('Descreva o serviço executado antes de concluir a O.S.');
+      return;
+    }
+    const faltam = fotosFaltandoParaConcluir();
+    if (faltam > 0) {
+      setErroInicio(faltam === 1
+        ? 'Falta 1 foto do serviço: para concluir a O.S. são necessárias no mínimo 2 fotos.'
+        : `Faltam ${faltam} fotos do serviço: para concluir a O.S. são necessárias no mínimo 2 fotos.`);
       return;
     }
     setConfirmandoConclusao(true);
@@ -401,6 +414,9 @@ export default function OrdemDetalhesScreen() {
         }
         if (sessaoTela.current !== sessao) return;
         setFotosFechamento(anteriores => anteriores.filter(item => item !== foto));
+        setOrdem(anterior => anterior?.id === ordemId
+          ? { ...anterior, fotosServico: (anterior.fotosServico ?? 0) + 1 }
+          : anterior);
         setVersaoGaleria(v => v + 1);
       }
       if (sessaoTela.current !== sessao) return;
@@ -663,7 +679,11 @@ export default function OrdemDetalhesScreen() {
                   accessibilityLabel="Serviço executado"
                 />
                 <Text style={styles.fotosTitulo}>Anexar fotos do serviço</Text>
-                <Text style={styles.confirmacaoTexto}>Opcional. Até 5 fotos na seleção, de até 5 MB cada (JPG, PNG ou WebP).</Text>
+                <Text style={styles.confirmacaoTexto}>
+                  Obrigatório: no mínimo {ordem.minimoFotosConclusao ?? 2} fotos do serviço para concluir.
+                  {(ordem.fotosServico ?? 0) > 0 ? ` Esta O.S. já tem ${ordem.fotosServico} foto(s) enviada(s) por técnico.` : ''}
+                  {' '}Até 5 fotos na seleção, de até 5 MB cada (JPG, PNG ou WebP).
+                </Text>
                 <View style={styles.acoesFotos}>
                   {Platform.OS !== 'web' && (
                     <TouchableOpacity
@@ -698,7 +718,10 @@ export default function OrdemDetalhesScreen() {
                     ))}
                   </View>
                 )}
-                <Text style={styles.confirmacaoTexto}>{fotosFechamento.length} foto(s) aguardando envio.</Text>
+                <Text style={styles.confirmacaoTexto}>
+                  {fotosFechamento.length} foto(s) aguardando envio.
+                  {fotosFaltandoParaConcluir() > 0 ? ` Falta(m) ${fotosFaltandoParaConcluir()} para concluir.` : ''}
+                </Text>
                 {progressoFotos && <Text style={styles.confirmacaoTexto} accessibilityLiveRegion="polite">{progressoFotos}</Text>}
                 {!confirmandoConclusao ? (
                   <TouchableOpacity

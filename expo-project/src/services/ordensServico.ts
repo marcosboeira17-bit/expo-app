@@ -1,6 +1,8 @@
 import { obterToken } from './auth';
 import type { ImagePickerAsset } from 'expo-image-picker';
-import { enviarFoto } from './fotos';
+import { Platform } from 'react-native';
+import { fetch as expoFetch } from 'expo/fetch';
+import { anexarFotoFormulario, enviarFoto } from './fotos';
 
 // ==========================================
 // CONFIGURAÇÃO DA API INFRA SYSTEM
@@ -42,6 +44,9 @@ export type OrdemServico = {
   // Pendência marcada pelo projetista (status 'Pendente')
   observacaoPendencia?: string | null;
   dataPendencia?: string | null;
+  // Fotos do serviço já enviadas por técnicos e o mínimo para concluir (2)
+  fotosServico?: number;
+  minimoFotosConclusao?: number;
   // Técnico que concluiu pode editar até prazoEdicao (24h após concluir)
   podeEditar?: boolean;
   prazoEdicao?: string | null;
@@ -445,10 +450,13 @@ export async function buscarTecnicos():
 // POST - CRIAR ORDEM DE SERVIÇO
 // ==========================================
 // Endpoint: POST /api/ordensservico
+// multipart/form-data: "dados" (JSON da O.S.) + "fotos" (1 a 5 arquivos).
+// A O.S. só é criada com pelo menos 1 foto, tudo numa só chamada.
 // ==========================================
 
 export async function criarOrdemServico(
-  dados: CriarOrdemServico
+  dados: CriarOrdemServico,
+  fotos: ImagePickerAsset[]
 ): Promise<{
   mensagem: string;
   id: number;
@@ -456,21 +464,40 @@ export async function criarOrdemServico(
   status: string;
 }> {
 
+  if (fotos.length < 1) {
+    throw new Error('Anexe pelo menos 1 foto para abrir a O.S.');
+  }
+  if (fotos.length > 5) {
+    throw new Error('Envie no máximo 5 fotos.');
+  }
+
   const headers = await obterHeaders();
 
-  const resposta = await fetch(
+  const formulario = new FormData();
+  formulario.append('dados', JSON.stringify(dados));
+
+  for (let i = 0; i < fotos.length; i++) {
+    const foto = fotos[i];
+    const tipo = obterTipoFoto(foto);
+    const nome =
+      foto.fileName?.trim() ||
+      `foto-${Date.now()}-${i + 1}.${obterExtensaoFoto(tipo)}`;
+    await anexarFotoFormulario(formulario, 'fotos', foto.uri, nome, tipo);
+  }
+
+  // Sem Content-Type: o fetch monta o multipart com o boundary.
+  const requisicao = Platform.OS === 'web' ? fetch : expoFetch;
+  const resposta = (await requisicao(
     `${API_URL}/api/ordensservico`,
     {
       method: 'POST',
-
       headers: {
         ...headers,
-        'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
-
-      body: JSON.stringify(dados),
+      body: formulario,
     }
-  );
+  )) as unknown as Response;
 
   await verificarResposta(resposta);
 
