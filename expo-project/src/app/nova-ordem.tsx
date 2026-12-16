@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Image,
   ActivityIndicator, Platform, Modal,
@@ -13,6 +13,7 @@ import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import MapinhaNovaOrdem from '../components/MapinhaNovaOrdem';
+import { RotuloCampo, ErroCampo, CORES_VALIDACAO } from '../components/RotuloCampo';
 import { buscarRedesCaixas, chaveBusca, CIDADES_OS, daCidade } from '../services/redesCaixas';
 import type { PontoGps } from '../services/localizacao';
 type Opcao = { label: string; value: string };
@@ -35,8 +36,10 @@ const TURNOS: Opcao[] = [
   { label: 'Tarde', value: '1' },
 ];
 
-function Campo({ label, value, onChangeText, placeholder, multiline = false, maxLength }: {
+function Campo({ label, value, onChangeText, placeholder, multiline = false, maxLength, obrigatorio = false, erro }: {
   label: string;
+  obrigatorio?: boolean;
+  erro?: string;
   value: string;
   onChangeText: (texto: string) => void;
   placeholder?: string;
@@ -45,9 +48,9 @@ function Campo({ label, value, onChangeText, placeholder, multiline = false, max
 }) {
   return (
     <View style={styles.campo}>
-      <Text style={styles.label}>{label}</Text>
+      <RotuloCampo texto={label} obrigatorio={obrigatorio} />
       <TextInput
-        style={[styles.input, multiline && styles.textarea]}
+        style={[styles.input, multiline && styles.textarea, !!erro && styles.comErro]}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -56,12 +59,15 @@ function Campo({ label, value, onChangeText, placeholder, multiline = false, max
         maxLength={maxLength}
         textAlignVertical={multiline ? 'top' : 'center'}
       />
+      <ErroCampo texto={erro} />
     </View>
   );
 }
 
-function Seletor({ label, valor, opcoes, onSelecionar, placeholder = 'Selecione...' }: {
+function Seletor({ label, valor, opcoes, onSelecionar, placeholder = 'Selecione...', obrigatorio = false, erro }: {
   label: string;
+  obrigatorio?: boolean;
+  erro?: string;
   valor: string;
   opcoes: Opcao[];
   onSelecionar: (valor: string) => void;
@@ -71,8 +77,8 @@ function Seletor({ label, valor, opcoes, onSelecionar, placeholder = 'Selecione.
   const selecionado = opcoes.find(item => item.value === valor);
   return (
     <View style={styles.campo}>
-      <Text style={styles.label}>{label}</Text>
-      <TouchableOpacity style={styles.seletor} onPress={() => setAberto(!aberto)}>
+      <RotuloCampo texto={label} obrigatorio={obrigatorio} />
+      <TouchableOpacity style={[styles.seletor, !!erro && styles.comErro]} onPress={() => setAberto(!aberto)}>
         <Text style={[styles.seletorTexto, !selecionado && styles.placeholder]}>
           {selecionado?.label ?? placeholder}
         </Text>
@@ -92,6 +98,7 @@ function Seletor({ label, valor, opcoes, onSelecionar, placeholder = 'Selecione.
           ))}
         </View>
       )}
+      <ErroCampo texto={erro} />
     </View>
   );
 }
@@ -111,6 +118,16 @@ function Secao({ titulo, icone, children }: {
     </View>
   );
 }
+
+type CampoObrigatorio = 'titulo' | 'tipoServico' | 'localServico' | 'descricao' | 'rede' | 'fotos';
+const NOMES_CAMPOS: Record<CampoObrigatorio, string> = {
+  titulo: 'Título',
+  tipoServico: 'Tipo do serviço',
+  localServico: 'Cidade',
+  descricao: 'Descrição',
+  rede: 'Rede',
+  fotos: 'Foto',
+};
 
 function validarData(data: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return false;
@@ -139,6 +156,10 @@ export default function NovaOrdemScreen() {
   const [carregandoTecnicos, setCarregandoTecnicos] = useState(true);
   const [erroTecnicos, setErroTecnicos] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava síncrona: dois toques rápidos no Salvar não criam duas O.S.
+  // (o estado "salvando" só muda na próxima renderização).
+  const enviandoRef = useRef(false);
+  const [erros, setErros] = useState<Partial<Record<CampoObrigatorio, string>>>({});
   const [fotos, setFotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [etapa, setEtapa] = useState('');
   const [mensagem, setMensagem] = useState<{
@@ -169,11 +190,22 @@ export default function NovaOrdemScreen() {
       const c = dados.caixas.find(x => chaveBusca(x.nome) === chaveBusca(nome));
       setCaixa(c?.nome ?? nome);
       setRede(c?.rede ?? '');
+      if (c?.rede) limparErro('rede');
       // A cidade acompanha a caixa escolhida no mapa.
       if (c?.cidade) setLocalServico(c.cidade);
     } catch {
       setCaixa(nome);
     }
+  }
+
+  // Ao preencher um campo marcado em vermelho, o aviso dele some.
+  function limparErro(campo: CampoObrigatorio) {
+    setErros(atuais => {
+      if (!atuais[campo]) return atuais;
+      const novos = { ...atuais };
+      delete novos[campo];
+      return novos;
+    });
   }
 
   function avisar(titulo: string, texto: string) {
@@ -191,6 +223,7 @@ export default function NovaOrdemScreen() {
       });
       if (!resultado.canceled) {
         setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, 5));
+        limparErro('fotos');
       }
     } catch (erro) {
       avisar('Erro ao selecionar', erro instanceof Error ? erro.message : 'Não foi possível selecionar imagens.');
@@ -206,7 +239,10 @@ export default function NovaOrdemScreen() {
         return;
       }
       const resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
-      if (!resultado.canceled) setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, 5));
+      if (!resultado.canceled) {
+        setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, 5));
+        limparErro('fotos');
+      }
     } catch (erro) {
       avisar('Câmera indisponível', erro instanceof Error ? erro.message : 'Não foi possível abrir a câmera.');
     }
@@ -244,10 +280,21 @@ export default function NovaOrdemScreen() {
   }
 
   async function salvar() {
-    if (salvando) return;
+    if (salvando || enviandoRef.current) return;
 
-    if (!titulo.trim() || !localServico.trim() || !descricao.trim() || tipoServico === '') {
-      avisar('Campos obrigatórios', 'Preencha título, tipo de serviço, cidade e descrição.');
+    // Campos obrigatórios: ficam em vermelho com o aviso embaixo.
+    const faltando: Partial<Record<CampoObrigatorio, string>> = {};
+    if (!titulo.trim()) faltando.titulo = 'Informe o título.';
+    if (tipoServico === '') faltando.tipoServico = 'Selecione o tipo de serviço.';
+    if (!localServico.trim()) faltando.localServico = 'Selecione a cidade.';
+    if (!descricao.trim()) faltando.descricao = 'Descreva o problema.';
+    if (!rede.trim()) faltando.rede = 'Informe a rede (ou escolha a caixa, que a rede vem junto).';
+    if (fotos.length < 1) faltando.fotos = 'Anexe pelo menos 1 foto.';
+    setErros(faltando);
+    const nomes = (Object.keys(faltando) as CampoObrigatorio[]).map(c => NOMES_CAMPOS[c]);
+    if (nomes.length > 0) {
+      avisar('Preencha os campos obrigatórios',
+        `Faltou: ${nomes.join(', ')}.\nOs campos com * são obrigatórios e estão marcados em vermelho.`);
       return;
     }
     if (titulo.trim().length > 100 || rede.trim().length > 100 || caixa.trim().length > 50) {
@@ -258,11 +305,7 @@ export default function NovaOrdemScreen() {
       avisar('Data inválida', 'Informe a data no formato AAAA-MM-DD.');
       return;
     }
-    if (fotos.length < 1) {
-      avisar('Foto obrigatória', 'Anexe pelo menos 1 foto para abrir a O.S. Use a Câmera ou a Galeria.');
-      return;
-    }
-
+    enviandoRef.current = true;
     setSalvando(true);
     try {
       // A O.S. e as fotos vão juntas: o servidor só cria a O.S. com foto.
@@ -274,7 +317,7 @@ export default function NovaOrdemScreen() {
             prioridade: Number(prioridade),
             tipoServico: Number(tipoServico),
             observacoes: observacoes.trim(),
-            rede: rede.trim() || null,
+            rede: rede.trim(),
             caixa: caixa.trim() || null,
             dataEntrega: dataEntrega.trim() || null,
             turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
@@ -296,6 +339,7 @@ export default function NovaOrdemScreen() {
         erro instanceof Error ? erro.message : 'Não foi possível concluir a operação. Se a conexão caiu, confira a listagem antes de tentar novamente.'
       );
     } finally {
+      enviandoRef.current = false;
       setSalvando(false);
       setEtapa('');
     }
@@ -314,12 +358,13 @@ export default function NovaOrdemScreen() {
       </View>
 
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" bottomOffset={24} contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 30 }]}>
+        <Text style={styles.obrigatoriosAviso}>Campos com <Text style={styles.asterisco}>*</Text> são obrigatórios.</Text>
         <Secao titulo="Solicitação" icone="document-text-outline">
-          <Campo label="Título *" value={titulo} onChangeText={setTitulo} placeholder="Título da solicitação" maxLength={100} />
-          <Seletor label="Prioridade *" valor={prioridade} opcoes={PRIORIDADES} onSelecionar={setPrioridade} />
-          <Seletor label="Tipo do serviço *" valor={tipoServico} opcoes={TIPOS_SERVICO} onSelecionar={setTipoServico} placeholder="Selecione o tipo de serviço" />
-          <Seletor label="Local do serviço (cidade) *" valor={localServico} opcoes={CIDADES_OS.map(c => ({ label: c, value: c }))} onSelecionar={c => void escolherCidade(c)} placeholder="Selecione a cidade" />
-          <Campo label="Descrição do problema *" value={descricao} onChangeText={setDescricao} multiline placeholder="Descreva o serviço necessário" />
+          <Campo label="Título" obrigatorio erro={erros.titulo} value={titulo} onChangeText={t => { setTitulo(t); limparErro('titulo'); }} placeholder="Título da solicitação" maxLength={100} />
+          <Seletor label="Prioridade" obrigatorio valor={prioridade} opcoes={PRIORIDADES} onSelecionar={setPrioridade} />
+          <Seletor label="Tipo do serviço" obrigatorio erro={erros.tipoServico} valor={tipoServico} opcoes={TIPOS_SERVICO} onSelecionar={v => { setTipoServico(v); limparErro('tipoServico'); }} placeholder="Selecione o tipo de serviço" />
+          <Seletor label="Local do serviço (cidade)" obrigatorio erro={erros.localServico} valor={localServico} opcoes={CIDADES_OS.map(c => ({ label: c, value: c }))} onSelecionar={c => { limparErro('localServico'); void escolherCidade(c); }} placeholder="Selecione a cidade" />
+          <Campo label="Descrição do problema" obrigatorio erro={erros.descricao} value={descricao} onChangeText={t => { setDescricao(t); limparErro('descricao'); }} multiline placeholder="Descreva o serviço necessário" />
           <Campo label="Observações / Solicitação" value={observacoes} onChangeText={setObservacoes} multiline />
         </Secao>
 
@@ -340,8 +385,10 @@ export default function NovaOrdemScreen() {
             rede={rede}
             caixa={caixa}
             cidade={localServico}
-            onChange={v => { setRede(v.rede); setCaixa(v.caixa); }}
+            onChange={v => { setRede(v.rede); setCaixa(v.caixa); if (v.rede.trim()) limparErro('rede'); }}
             desabilitado={salvando}
+            redeObrigatoria
+            erroRede={erros.rede}
           />
           <CampoData valor={dataEntrega} onChange={setDataEntrega} />
           <Seletor label="Turno de entrega" valor={turnoEntrega} opcoes={TURNOS} onSelecionar={setTurnoEntrega} placeholder="Selecione o turno" />
@@ -377,9 +424,9 @@ export default function NovaOrdemScreen() {
         </Secao>
 
         <Secao titulo="Fotografias da solicitação" icone="images-outline">
-          <View style={styles.fotos}>
+          <View style={[styles.fotos, !!erros.fotos && styles.comErro]}>
             <Ionicons name="camera-outline" size={30} color={AZUL} />
-            <Text style={styles.fotosTitulo}>Fotografias ({fotos.length}/5)</Text>
+            <Text style={styles.fotosTitulo}>Fotografias ({fotos.length}/5)<Text style={styles.asterisco}> *</Text></Text>
             <Text style={styles.fotosDescricao}>Obrigatório: pelo menos 1 foto (até 5 imagens).</Text>
             <View style={styles.botoesFotos}>
               <TouchableOpacity style={styles.botaoFoto} onPress={selecionarFotos} disabled={salvando || fotos.length >= 5}>
@@ -407,13 +454,19 @@ export default function NovaOrdemScreen() {
                 </View>
               ))}
             </View>
+            <ErroCampo texto={erros.fotos} />
             <Text style={styles.fotosAviso}>As fotos são enviadas junto com a O.S.</Text>
           </View>
         </Secao>
         {!!etapa && <Text style={styles.etapa}>{etapa}</Text>}
 
         <TouchableOpacity style={[styles.botaoSalvar, salvando && styles.botaoDesabilitado]} onPress={salvar} disabled={salvando}>
-          {salvando ? <ActivityIndicator color="#fff" /> : (
+          {salvando ? (
+            <>
+              <ActivityIndicator color="#fff" />
+              <Text style={styles.botaoSalvarTexto}>Salvando…</Text>
+            </>
+          ) : (
             <>
               <Ionicons name="save-outline" size={20} color="#fff" />
               <Text style={styles.botaoSalvarTexto}>Salvar Ordem de Serviço</Text>
@@ -462,6 +515,9 @@ const styles = StyleSheet.create({
   secaoConteudo: { padding: 15 },
   campo: { marginBottom: 15 },
   label: { color: '#334155', fontSize: 13, fontWeight: '600', marginBottom: 7 },
+  comErro: { borderColor: CORES_VALIDACAO.borda, backgroundColor: CORES_VALIDACAO.fundo },
+  asterisco: { color: '#dc2626', fontSize: 12, fontWeight: '700' },
+  obrigatoriosAviso: { color: '#64748b', fontSize: 12, marginBottom: -4 },
   input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, minHeight: 48, fontSize: 15, color: '#0f172a' },
   textarea: { height: 95, paddingTop: 12 },
   seletor: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

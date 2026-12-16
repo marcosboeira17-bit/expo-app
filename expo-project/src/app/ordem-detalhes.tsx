@@ -312,6 +312,10 @@ export default function OrdemDetalhesScreen() {
       setErroEdicao('Informe o serviço executado.');
       return;
     }
+    if (!redeEdicao.trim()) {
+      setErroEdicao('Informe a rede (ou escolha a caixa, que a rede vem junto).');
+      return;
+    }
     const ordemId = ordem.id;
     const sessao = sessaoTela.current;
     operacao.current = sessao;
@@ -320,7 +324,7 @@ export default function OrdemDetalhesScreen() {
     try {
       const resultado = await editarOrdemConcluida(ordemId, {
         servicoExecutado: servico,
-        rede: redeEdicao.trim() || null,
+        rede: redeEdicao.trim(),
         caixa: caixaEdicao.trim() || null,
       });
       if (sessaoTela.current !== sessao) return;
@@ -693,7 +697,7 @@ export default function OrdemDetalhesScreen() {
                   </TouchableOpacity>
                 ) : (
                   <View>
-                    <Text style={styles.fotosTitulo}>Serviço executado</Text>
+                    <Text style={styles.fotosTitulo}>Serviço executado<Text style={styles.asterisco}> *</Text></Text>
                     <TextInput
                       style={styles.campoServico}
                       value={servicoEdicao}
@@ -709,6 +713,7 @@ export default function OrdemDetalhesScreen() {
                         cidade={ordem.localServico || undefined}
                         onChange={v => { setRedeEdicao(v.rede); setCaixaEdicao(v.caixa); }}
                         desabilitado={salvandoEdicao}
+                        redeObrigatoria
                       />
                     </View>
                     {erroEdicao && <Text style={[styles.erroInicioTexto, { marginTop: 12 }]}>{erroEdicao}</Text>}
@@ -723,8 +728,8 @@ export default function OrdemDetalhesScreen() {
                         style={[styles.botaoIniciar, styles.botaoConfirmar, salvandoEdicao && styles.desabilitado]}
                         disabled={salvandoEdicao}
                         onPress={() => void salvarEdicao()}>
-                        {salvandoEdicao ? <ActivityIndicator color="#fff" /> :
-                          <Text style={styles.botaoTexto}>Salvar</Text>}
+                        {salvandoEdicao && <ActivityIndicator color="#fff" />}
+                        <Text style={styles.botaoTexto}>{salvandoEdicao ? 'Salvando…' : 'Salvar'}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -812,7 +817,7 @@ export default function OrdemDetalhesScreen() {
             {(ordem.status === 'EmAndamento' || ordem.status === 'Pendente') && ordem.podeConcluir === true && (
               <View style={styles.fechamento}>
                 <Text style={styles.confirmacaoTitulo}>Fechamento da O.S.</Text>
-                <Text style={styles.confirmacaoTexto}>Descreva o serviço realizado (obrigatório).</Text>
+                <Text style={styles.confirmacaoTexto}>Descreva o serviço realizado<Text style={styles.asterisco}> *</Text></Text>
                 <TextInput
                   style={styles.campoServico}
                   value={servicoExecutado}
@@ -823,7 +828,7 @@ export default function OrdemDetalhesScreen() {
                   editable={!concluindo && !confirmandoConclusao && !selecionandoFotos}
                   accessibilityLabel="Serviço executado"
                 />
-                <Text style={styles.fotosTitulo}>Anexar fotos do serviço</Text>
+                <Text style={styles.fotosTitulo}>Anexar fotos do serviço{fotosFaltandoParaConcluir() > 0 && <Text style={styles.asterisco}> *</Text>}</Text>
                 <Text style={styles.confirmacaoTexto}>
                   Obrigatório: no mínimo {ordem.minimoFotosConclusao ?? 2} fotos do serviço para concluir.
                   {(ordem.fotosServico ?? 0) > 0 ? ` Esta O.S. já tem ${ordem.fotosServico} foto(s) enviada(s) por técnico.` : ''}
@@ -1020,6 +1025,7 @@ const styles = StyleSheet.create({
   fechamento: { marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderColor: '#e2e8f0' },
   campoServico: { minHeight: 110, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, marginTop: 12, backgroundColor: '#fff', color: '#0f172a', fontSize: 15, textAlignVertical: 'top' },
   botaoConcluir: { backgroundColor: '#15803d' },
+  asterisco: { color: '#dc2626', fontSize: 12, fontWeight: '700' },
   botaoArquivar: { backgroundColor: '#475569' },
   botaoPendencia: { backgroundColor: '#b91c1c' },
   botaoExcluir: { borderRadius: 10, padding: 12, marginTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 46, borderWidth: 1, borderColor: '#f1c4c4', backgroundColor: '#fff' },

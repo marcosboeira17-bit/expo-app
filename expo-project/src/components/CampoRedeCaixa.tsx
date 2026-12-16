@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { RotuloCampo, ErroCampo, CORES_VALIDACAO } from './RotuloCampo';
 import { buscarRedesCaixas, chaveBusca, cidadeDaLista, daCidade, type RedesCaixas } from '../services/redesCaixas';
 
 // ==========================================
@@ -20,8 +21,11 @@ const MAX_ITENS = 150;
 
 type Item = { chave: string; nome: string; detalhe: string; rede?: string | null };
 
-export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = false, cidade }: {
+export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = false, cidade, redeObrigatoria = false, erroRede }: {
   rede: string;
+  // Mostra o asterisco na Rede e a mensagem de erro quando faltou preencher.
+  redeObrigatoria?: boolean;
+  erroRede?: string | null;
   caixa: string;
   onChange: (valores: { rede: string; caixa: string }) => void;
   desabilitado?: boolean;
@@ -73,7 +77,7 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
             <Text style={styles.avisoErroTexto}>{erro} Toque para tentar de novo.</Text>
           </TouchableOpacity>
         )}
-        <CampoTexto label="Rede" valor={rede} maxLength={100} desabilitado={desabilitado}
+        <CampoTexto label="Rede" obrigatorio={redeObrigatoria} erro={erroRede} valor={rede} maxLength={100} desabilitado={desabilitado}
           onChange={t => onChange({ rede: t, caixa })} />
         <CampoTexto label="Caixa" valor={caixa} maxLength={50} desabilitado={desabilitado}
           onChange={t => onChange({ rede, caixa: t })} />
@@ -86,7 +90,7 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
 
   return (
     <View>
-      <Botao label="Rede" valor={rede}
+      <Botao label="Rede" obrigatorio={redeObrigatoria} erro={erroRede} valor={rede}
         placeholder={semCidade ? 'Escolha a cidade primeiro' : 'Pesquisar rede (ex.: IN3)'}
         carregando={carregando} desabilitado={desabilitado || (semCidade && !rede)}
         onPress={() => setAberto('rede')} onLimpar={rede ? () => escolher('rede', null) : undefined} />
@@ -210,8 +214,10 @@ function ListaPesquisa({ tipo, dados, rede, cidade, onFechar, onEscolher }: {
   );
 }
 
-function Botao({ label, valor, placeholder, carregando, desabilitado, onPress, onLimpar }: {
+function Botao({ label, valor, placeholder, carregando, desabilitado, onPress, onLimpar, obrigatorio = false, erro }: {
   label: string;
+  obrigatorio?: boolean;
+  erro?: string | null;
   valor: string;
   placeholder: string;
   carregando: boolean;
@@ -221,9 +227,9 @@ function Botao({ label, valor, placeholder, carregando, desabilitado, onPress, o
 }) {
   return (
     <View style={styles.campo}>
-      <Text style={styles.label}>{label}</Text>
+      <RotuloCampo texto={label} obrigatorio={obrigatorio} />
       <TouchableOpacity
-        style={[styles.seletor, desabilitado && styles.desabilitado]}
+        style={[styles.seletor, desabilitado && styles.desabilitado, !!erro && styles.comErro]}
         onPress={onPress}
         disabled={desabilitado || carregando}
         accessibilityRole="button"
@@ -243,12 +249,15 @@ function Botao({ label, valor, placeholder, carregando, desabilitado, onPress, o
           <Ionicons name="chevron-down" size={18} color="#64748b" />
         )}
       </TouchableOpacity>
+      <ErroCampo texto={erro} />
     </View>
   );
 }
 
-function CampoTexto({ label, valor, onChange, maxLength, desabilitado }: {
+function CampoTexto({ label, valor, onChange, maxLength, desabilitado, obrigatorio = false, erro }: {
   label: string;
+  obrigatorio?: boolean;
+  erro?: string | null;
   valor: string;
   onChange: (t: string) => void;
   maxLength: number;
@@ -256,15 +265,16 @@ function CampoTexto({ label, valor, onChange, maxLength, desabilitado }: {
 }) {
   return (
     <View style={styles.campo}>
-      <Text style={styles.label}>{label}</Text>
+      <RotuloCampo texto={label} obrigatorio={obrigatorio} />
       <TextInput
-        style={styles.input}
+        style={[styles.input, !!erro && styles.comErro]}
         value={valor}
         onChangeText={onChange}
         maxLength={maxLength}
         editable={!desabilitado}
         placeholderTextColor="#94a3b8"
       />
+      <ErroCampo texto={erro} />
     </View>
   );
 }
@@ -277,6 +287,7 @@ const styles = StyleSheet.create({
   seletorTexto: { fontSize: 15, color: '#0f172a', flex: 1 },
   placeholder: { color: '#94a3b8' },
   desabilitado: { backgroundColor: '#f1f5f9' },
+  comErro: { borderColor: CORES_VALIDACAO.borda, backgroundColor: CORES_VALIDACAO.fundo },
   ajuda: { color: '#64748b', fontSize: 12, marginTop: -6, marginBottom: 15 },
   avisoErro: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#fff7ed', borderRadius: 8, padding: 10, marginBottom: 12 },
   avisoErroTexto: { color: '#9a3412', fontSize: 13, flex: 1 },
