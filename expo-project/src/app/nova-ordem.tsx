@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { buscarTecnicos, criarOrdemServico, FalhaConexaoError, type CriarOrdemServico } from '../services/ordensServico';
+import { buscarTecnicos, criarOrdemServico, FalhaConexaoError, MAXIMO_FOTOS_ABERTURA, type CriarOrdemServico } from '../services/ordensServico';
 import { marcarOffline } from '../services/dadosOffline';
 import { buscarNaFila, excluirDaFila, fotosComoAssets, guardarOrdem, novaChaveEnvio } from '../services/filaOrdens';
 import CampoData from '../components/CampoData';
@@ -265,10 +265,10 @@ export default function NovaOrdemScreen() {
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         quality: 0.8,
-        selectionLimit: Math.max(1, 5 - fotos.length),
+        selectionLimit: Math.max(1, MAXIMO_FOTOS_ABERTURA - fotos.length),
       });
       if (!resultado.canceled) {
-        setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, 5));
+        setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, MAXIMO_FOTOS_ABERTURA));
         limparErro('fotos');
       }
     } catch (erro) {
@@ -277,7 +277,7 @@ export default function NovaOrdemScreen() {
   }
 
   async function tirarFoto() {
-    if (salvando || fotos.length >= 5) return;
+    if (salvando || fotos.length >= MAXIMO_FOTOS_ABERTURA) return;
     try {
       const permissao = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissao.granted) {
@@ -286,7 +286,7 @@ export default function NovaOrdemScreen() {
       }
       const resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
       if (!resultado.canceled) {
-        setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, 5));
+        setFotos(atuais => [...atuais, ...filtrarFotosValidas(resultado.assets)].slice(0, MAXIMO_FOTOS_ABERTURA));
         limparErro('fotos');
       }
     } catch (erro) {
@@ -520,15 +520,15 @@ export default function NovaOrdemScreen() {
         <Secao titulo="Fotografias da solicitação" icone="images-outline">
           <View style={[styles.fotos, !!erros.fotos && styles.comErro]}>
             <Ionicons name="camera-outline" size={30} color={AZUL} />
-            <Text style={styles.fotosTitulo}>Fotografias ({fotos.length}/5)<Text style={styles.asterisco}> *</Text></Text>
-            <Text style={styles.fotosDescricao}>Obrigatório: pelo menos 1 foto (até 5 imagens).</Text>
+            <Text style={styles.fotosTitulo}>Fotografias ({fotos.length}/{MAXIMO_FOTOS_ABERTURA})<Text style={styles.asterisco}> *</Text></Text>
+            <Text style={styles.fotosDescricao}>Obrigatório: pelo menos 1 foto (até {MAXIMO_FOTOS_ABERTURA} imagens).</Text>
             <View style={styles.botoesFotos}>
-              <TouchableOpacity style={styles.botaoFoto} onPress={selecionarFotos} disabled={salvando || fotos.length >= 5}>
+              <TouchableOpacity style={styles.botaoFoto} onPress={selecionarFotos} disabled={salvando || fotos.length >= MAXIMO_FOTOS_ABERTURA}>
                 <Ionicons name="images-outline" size={18} color="#fff" />
                 <Text style={styles.botaoFotoTexto}>Galeria</Text>
               </TouchableOpacity>
               {Platform.OS !== 'web' && (
-                <TouchableOpacity style={styles.botaoFoto} onPress={tirarFoto} disabled={salvando || fotos.length >= 5}>
+                <TouchableOpacity style={styles.botaoFoto} onPress={tirarFoto} disabled={salvando || fotos.length >= MAXIMO_FOTOS_ABERTURA}>
                   <Ionicons name="camera-outline" size={18} color="#fff" />
                   <Text style={styles.botaoFotoTexto}>Câmera</Text>
                 </TouchableOpacity>

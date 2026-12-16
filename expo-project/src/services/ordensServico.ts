@@ -539,11 +539,14 @@ async function buscarTecnicosServidor():
   return dados as Tecnico[];
 }
 
+// Abertura da O.S.: até 8 fotos (Marcos, 16/12). Igual ao servidor.
+export const MAXIMO_FOTOS_ABERTURA = 8;
+
 // ==========================================
 // POST - CRIAR ORDEM DE SERVIÇO
 // ==========================================
 // Endpoint: POST /api/ordensservico
-// multipart/form-data: "dados" (JSON da O.S.) + "fotos" (1 a 5 arquivos).
+// multipart/form-data: "dados" (JSON da O.S.) + "fotos" (1 a 8 arquivos).
 // A O.S. só é criada com pelo menos 1 foto, tudo numa só chamada.
 // ==========================================
 
@@ -562,8 +565,8 @@ export async function criarOrdemServico(
   if (fotos.length < 1) {
     throw new Error('Anexe pelo menos 1 foto para abrir a O.S.');
   }
-  if (fotos.length > 5) {
-    throw new Error('Envie no máximo 5 fotos.');
+  if (fotos.length > MAXIMO_FOTOS_ABERTURA) {
+    throw new Error(`Envie no máximo ${MAXIMO_FOTOS_ABERTURA} fotos.`);
   }
 
   const headers = await obterHeaders();
