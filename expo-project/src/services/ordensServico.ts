@@ -35,6 +35,9 @@ export type OrdemServico = {
   // Rede e caixa da O.S.
   rede?: string | null;
   caixa?: string | null;
+  // Prazo de entrega ("2026-12-17T00:00:00") e turno ("Manha" ou "Tarde")
+  dataEntrega?: string | null;
+  turnoEntrega?: string | null;
   // Localização (GPS) salva na O.S. - todos veem
   latitude?: number | null;
   longitude?: number | null;

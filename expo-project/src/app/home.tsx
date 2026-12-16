@@ -21,6 +21,7 @@ import { buscarResumo, ResumoDashboard } from '../services/dashboard';
 import { removerToken, sincronizarNotificacoes } from '../services/auth';
 import { contarNaoLidas } from '../services/historicoNotificacoes';
 import { useAlteracoesOrdens } from '../services/tempoReal';
+import PrazoEntrega from '../components/PrazoEntrega';
 
 const AZUL = '#0d47a1';
 const AZUL_ESCURO = '#0a1f4d';
@@ -274,6 +275,9 @@ export default function HomeScreen() {
             cor="#16a34a"
           />
         </View>
+
+        {/* O.S. que vencem amanhã, hoje ou estão atrasadas (e o aviso ao abrir o app). */}
+        <PrazoEntrega />
 
         <Text style={styles.tituloSecao}>
           Acesso rápido
