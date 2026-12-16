@@ -243,22 +243,7 @@ export default function HomeScreen() {
         {carregando && <ActivityIndicator color={AZUL} style={{ marginBottom: 12 }} />}
         {erro && <Text style={styles.erro}>{erro}</Text>}
         <View style={styles.gridResumo}>
-          <CardResumo
-            titulo="Pendentes"
-            filtro="Pendente"
-            valor={resumo ? String(resumo.pendentes ?? 0) : "--"}
-            icone="alert-circle-outline"
-            cor="#dc2626"
-          />
-
-          <CardResumo
-            titulo="Novas"
-            filtro="Nova"
-            valor={resumo ? String(resumo.novas) : "--"}
-            icone="add-circle-outline"
-            cor="#2563eb"
-          />
-
+          {/* Só os dois atalhos do dia a dia: Em andamento e Pendentes. */}
           <CardResumo
             titulo="Em andamento"
             filtro="EmAndamento"
@@ -268,11 +253,11 @@ export default function HomeScreen() {
           />
 
           <CardResumo
-            titulo="Concluídas"
-            filtro="Concluida"
-            valor={resumo ? String(resumo.concluidas) : "--"}
-            icone="checkmark-circle-outline"
-            cor="#16a34a"
+            titulo="Pendentes"
+            filtro="Pendente"
+            valor={resumo ? String(resumo.pendentes ?? 0) : "--"}
+            icone="alert-circle-outline"
+            cor="#dc2626"
           />
         </View>
 
