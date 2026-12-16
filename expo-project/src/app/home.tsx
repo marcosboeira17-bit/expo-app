@@ -21,6 +21,7 @@ import { buscarResumo, ResumoDashboard } from '../services/dashboard';
 import { removerToken, sincronizarNotificacoes } from '../services/auth';
 import { contarNaoLidas } from '../services/historicoNotificacoes';
 import { useAlteracoesOrdens } from '../services/tempoReal';
+import FaixaSemInternet from '../components/FaixaSemInternet';
 
 const AZUL = '#0d47a1';
 const AZUL_ESCURO = '#0a1f4d';
@@ -231,6 +232,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.conteudo}>
+        <FaixaSemInternet irParaFila arredondada />
         <Text style={styles.tituloSecao}>
           Visão geral
         </Text>

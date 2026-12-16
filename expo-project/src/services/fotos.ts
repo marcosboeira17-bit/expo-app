@@ -418,7 +418,9 @@ export async function enviarFoto(
   uri: string,
   nomeArquivo: string,
   tipoConteudo: string,
-  descricao?: string
+  descricao?: string,
+  // Foto guardada sem internet: o servidor não grava duas vezes a mesma chave.
+  chaveEnvio?: string
 ): Promise<void> {
 
   validarId(ordemServicoId);
@@ -426,6 +428,7 @@ export async function enviarFoto(
   const token = await autenticar();
 
   const formulario = new FormData();
+  if (chaveEnvio) formulario.append('chaveEnvio', chaveEnvio);
 
   await anexarFotoFormulario(
     formulario,

@@ -22,6 +22,9 @@ import {
   OrdemServico,
 } from '../services/ordensServico';
 import { useAlteracoesOrdens } from '../services/tempoReal';
+import { aoEnviarOrdens, useAcoesFila } from '../services/filaOrdens';
+import FaixaSemInternet from '../components/FaixaSemInternet';
+import OrdensNaFila from '../components/OrdensNaFila';
 
 type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida' | 'Arquivada';
 
@@ -76,6 +79,14 @@ export default function OrdensScreen() {
     if (filtroInicial) setFiltro(filtroValido(filtroInicial));
   }, [filtroInicial]);
   const [carregando, setCarregando] = useState(true);
+  // Iniciar/concluir feitos sem internet: a lista já mostra o novo status.
+  const acoesFila = useAcoesFila();
+  function statusExibido(o: OrdemServico): { status: string; aguardando: boolean } {
+    const minhas = acoesFila.filter(a => a.ordemId === o.id);
+    if (minhas.some(a => a.tipo === 'concluir')) return { status: 'Concluida', aguardando: true };
+    if (minhas.length && o.status === 'Nova') return { status: 'EmAndamento', aguardando: true };
+    return { status: o.status, aguardando: false };
+  }
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -117,6 +128,8 @@ export default function OrdensScreen() {
     });
     return Array.from(mapa.values()).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   }, [ordens]);
+  // O.S. guardadas sem internet foram enviadas: atualiza a lista.
+  useEffect(() => aoEnviarOrdens(() => { void carregar(); }), [carregar]);
 
   const ordensFiltradas = ordens.filter(o => {
     const correspondeFiltro =
@@ -156,6 +169,8 @@ export default function OrdensScreen() {
           </Text>
         </View>
       </View>
+
+      <FaixaSemInternet />
 
       <View style={styles.pesquisa}>
         <Ionicons name="search" size={20} color="#64748b" />
@@ -238,6 +253,9 @@ export default function OrdensScreen() {
           <Text style={styles.info}>Carregando ordens...</Text>
         </View>
       ) : erro ? (
+        <ScrollView contentContainerStyle={[styles.lista, { flexGrow: 1 }]}>
+        {/* Sem internet e sem lista guardada: as O.S. guardadas no celular aparecem mesmo assim. */}
+        <OrdensNaFila />
         <View style={styles.centro}>
           <Ionicons
             name="alert-circle-outline"
@@ -252,6 +270,7 @@ export default function OrdensScreen() {
             <Text style={styles.tentar}>Tentar novamente</Text>
           </TouchableOpacity>
         </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={ordensFiltradas}
@@ -269,6 +288,7 @@ export default function OrdensScreen() {
               }}
             />
           }
+          ListHeaderComponent={<OrdensNaFila />}
           ListEmptyComponent={
             <Text style={styles.info}>
               Nenhuma ordem encontrada.
@@ -285,9 +305,10 @@ export default function OrdensScreen() {
 
               <Text style={[
                 styles.status,
-                { color: corStatus(item.status) },
+                { color: corStatus(statusExibido(item).status) },
               ]}>
-                {nomeStatus(item.status)}
+                {nomeStatus(statusExibido(item).status)}
+                {statusExibido(item).aguardando ? ' · aguardando envio' : ''}
               </Text>
 
               {item.excluida === true && (

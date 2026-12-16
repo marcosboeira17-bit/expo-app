@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { gravarDados, lerDados } from './dadosOffline';
 import { vincularDispositivo, desvincularDispositivo, limparNotificacoesLocais, type ResultadoNotificacoes } from './notificacoes';
 
 const TOKEN_KEY = 'infra_system_token';
@@ -127,7 +128,7 @@ export async function buscarPerfilUsuario(): Promise<PerfilUsuario> {
   }
   if (!dados.ativo) throw new SessaoInvalidaError('Conta inativa.');
 
-  return {
+  const perfil: PerfilUsuario = {
     id,
     nome: dados.nome,
     email: dados.email,
@@ -137,4 +138,12 @@ export async function buscarPerfilUsuario(): Promise<PerfilUsuario> {
     ativo: dados.ativo,
     funcoes: dados.funcoes,
   };
+  // Guardado para saber, sem internet, se quem usa o app é técnico.
+  void gravarDados('perfil', perfil);
+  return perfil;
+}
+
+// Último perfil que veio do servidor (funciona sem internet).
+export async function perfilGuardado(): Promise<PerfilUsuario | null> {
+  return (await lerDados<PerfilUsuario>('perfil'))?.dados ?? null;
 }

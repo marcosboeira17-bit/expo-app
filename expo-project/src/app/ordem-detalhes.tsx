@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import GaleriaFotos from '../components/GaleriaFotos';
 import LocalizacaoOrdem from '../components/LocalizacaoOrdem';
 import FeedbackOrdem from '../components/FeedbackOrdem';
@@ -22,6 +22,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import FaixaSemInternet from '../components/FaixaSemInternet';
 
 import {
   buscarOrdemPorId,
@@ -34,9 +35,37 @@ import {
   TAMANHO_MAXIMO_MOTIVO_EXCLUSAO,
   enviarFotoOrdem,
   type OrdemServico,
+  type DadosConclusao,
 } from '../services/ordensServico';
 import { marcarLidasDaOrdem } from '../services/historicoNotificacoes';
 import { useAlteracoesOrdens } from '../services/tempoReal';
+import { aoEnviarOrdens, descartarAcao, ehFalhaConexao, enviarFila, guardarAcao, useAcoesFila, usuarioDoLogin, type AcaoNaFila } from '../services/filaOrdens';
+import { perfilGuardado } from '../services/auth';
+import { formatarDataHora, marcarOffline } from '../services/dadosOffline';
+
+// Iniciar/concluir feitos sem internet e ainda não enviados: a tela mostra
+// a O.S. como vai ficar (Em andamento / Concluída), com o aviso de envio.
+function aplicarPendentes(base: OrdemServico | null, pendentes: AcaoNaFila[], tecnico: boolean): OrdemServico | null {
+  if (!base || pendentes.length === 0) return base;
+  const concluir = pendentes.find(a => a.tipo === 'concluir');
+  if (concluir) {
+    return {
+      ...base,
+      status: 'Concluida',
+      servicoExecutado: concluir.servicoExecutado,
+      caboUtilizado: concluir.extras?.caboTipo
+        ? (concluir.extras.caboFibras ? `${concluir.extras.caboTipo} · ${concluir.extras.caboFibras} F.O` : concluir.extras.caboTipo)
+        : base.caboUtilizado,
+      dataConclusao: concluir.criadaEm,
+      podeConcluir: false, podeEditar: false, podeArquivar: false,
+      podeMarcarPendencia: false, podeExcluir: false, podeAlterarLocalizacao: false,
+    };
+  }
+  if (base.status === 'Nova') {
+    return { ...base, status: 'EmAndamento', podeConcluir: tecnico, podeExcluir: false };
+  }
+  return base;
+}
 
 const AZUL = '#0d47a1';
 
@@ -85,7 +114,20 @@ export default function OrdemDetalhesScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [ordem, setOrdem] = useState<OrdemServico | null>(null);
+  const [ordemBase, setOrdem] = useState<OrdemServico | null>(null);
+  const acoesFila = useAcoesFila();
+  const pendentes = useMemo(
+    () => acoesFila.filter(a => ordemBase && a.ordemId === ordemBase.id),
+    [acoesFila, ordemBase]
+  );
+  // Técnico (perfil guardado do último login), para concluir sem internet.
+  const [souTecnico, setSouTecnico] = useState(false);
+  useEffect(() => {
+    void Promise.all([perfilGuardado(), usuarioDoLogin()]).then(([perfil, id]) => {
+      setSouTecnico(!!perfil && perfil.id === id && perfil.funcao === 'Tecnico');
+    });
+  }, []);
+  const ordem = useMemo(() => aplicarPendentes(ordemBase, pendentes, souTecnico), [ordemBase, pendentes, souTecnico]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
@@ -126,6 +168,9 @@ export default function OrdemDetalhesScreen() {
   const [motivoExclusao, setMotivoExclusao] = useState('');
   const [salvandoExclusao, setSalvandoExclusao] = useState(false);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
+
+  // O que estava guardado foi enviado: busca a O.S. atualizada no servidor.
+  useEffect(() => aoEnviarOrdens(() => setTentativa(v => v + 1)), []);
 
   // Evita envios duplicados e respostas de uma tela que já perdeu o foco.
   const sessaoTela = useRef(0);
@@ -233,6 +278,7 @@ export default function OrdemDetalhesScreen() {
     setSucesso(null);
 
     try {
+      if (pendentes.length > 0) throw new TypeError('Network request failed');
       const resultado = await iniciarOrdemServico(ordemId);
       if (sessaoTela.current !== sessao) return;
 
@@ -242,7 +288,18 @@ export default function OrdemDetalhesScreen() {
         : anterior);
       setSucesso(resultado.mensagem);
     } catch (e) {
-      if (sessaoTela.current === sessao) {
+      if (ehFalhaConexao(e) && Platform.OS !== 'web' && ordem) {
+        // Sem internet: guarda o início no celular e envia quando a conexão voltar.
+        marcarOffline();
+        try {
+          await guardarAcao('iniciar', ordem);
+          if (sessaoTela.current === sessao) {
+            setSucesso('Sem internet: o início ficou guardado no celular e vai ser enviado sozinho quando a conexão voltar.');
+          }
+        } catch (erroGuardar) {
+          if (sessaoTela.current === sessao) setErroInicio(erroGuardar instanceof Error ? erroGuardar.message : 'Não foi possível guardar o início.');
+        }
+      } else if (sessaoTela.current === sessao) {
         setErroInicio(e instanceof Error ? e.message : 'Não foi possível iniciar a O.S.');
       }
     } finally {
@@ -495,7 +552,17 @@ export default function OrdemDetalhesScreen() {
     setConcluindo(true);
     setErroInicio(null);
     setSucesso(null);
+    // Cabo utilizado e reservas colocadas (vão junto também quando fica guardado no celular).
+    const extrasConclusao: DadosConclusao = {
+      caboTipo: cabo.tipo,
+      caboFibras: cabo.tipo === NENHUM_CABO ? null : cabo.fibras,
+      reservasCabo: reservasColocadas.map(p => ({ latitude: p.latitude, longitude: p.longitude, anotacao: p.anotacao.trim() || null })),
+    };
+    // Fotos que ainda não foram para o servidor (se cair a internet, vão para o celular).
+    let fotosRestantes = [...fotosFechamento];
     try {
+      // Início ainda guardado no celular: a conclusão vai junto, depois dele.
+      if (pendentes.length > 0) throw new TypeError('Network request failed');
       // Cada foto confirmada é removida da fila de pendências. Se algum
       // envio falhar, a O.S. não é concluída e as restantes ficam na fila.
       for (let i = 0; i < fotosFechamento.length; i++) {
@@ -504,7 +571,9 @@ export default function OrdemDetalhesScreen() {
         setProgressoFotos(`Enviando foto ${i + 1} de ${fotosFechamento.length}...`);
         try {
           await enviarFotoOrdem(ordemId, foto);
+          fotosRestantes = fotosRestantes.filter(item => item !== foto);
         } catch (e) {
+          if (ehFalhaConexao(e)) throw e;
           const detalhe = e instanceof Error ? e.message : 'Falha no envio.';
           throw new Error(`Foto ${i + 1}: ${detalhe} A O.S. não foi concluída. Confira a galeria e tente novamente.`);
         }
@@ -518,9 +587,7 @@ export default function OrdemDetalhesScreen() {
       if (sessaoTela.current !== sessao) return;
       setProgressoFotos('Registrando conclusão...');
       const resultado = await concluirOrdemServico(ordemId, descricao, {
-        caboTipo: cabo.tipo,
-        caboFibras: cabo.tipo === NENHUM_CABO ? null : cabo.fibras,
-        reservasCabo: reservasColocadas.map(p => ({ latitude: p.latitude, longitude: p.longitude, anotacao: p.anotacao.trim() || null })),
+        ...extrasConclusao,
       });
       if (sessaoTela.current !== sessao) return;
       setOrdem(anterior => anterior?.id === ordemId ? {
@@ -541,7 +608,20 @@ export default function OrdemDetalhesScreen() {
       setServicoExecutado(resultado.servicoExecutado);
       setSucesso(resultado.mensagem);
     } catch (e) {
-      if (sessaoTela.current === sessao) {
+      if (ehFalhaConexao(e) && Platform.OS !== 'web' && ordem) {
+        // Sem internet: guarda a conclusão e as fotos que faltam no celular.
+        marcarOffline();
+        try {
+          setProgressoFotos('Sem internet: guardando no celular...');
+          await guardarAcao('concluir', ordem, descricao, fotosRestantes, extrasConclusao);
+          if (sessaoTela.current === sessao) {
+            setFotosFechamento([]);
+            setSucesso(`Sem internet: a conclusão${fotosRestantes.length ? ` e ${fotosRestantes.length === 1 ? 'a foto' : `as ${fotosRestantes.length} fotos`}` : ''} ficaram guardadas no celular e vão ser enviadas sozinhas quando a conexão voltar.`);
+          }
+        } catch (erroGuardar) {
+          if (sessaoTela.current === sessao) setErroInicio(erroGuardar instanceof Error ? erroGuardar.message : 'Não foi possível guardar a conclusão.');
+        }
+      } else if (sessaoTela.current === sessao) {
         setErroInicio(e instanceof Error ? e.message : 'Não foi possível concluir a O.S.');
       }
     } finally {
@@ -569,6 +649,7 @@ export default function OrdemDetalhesScreen() {
           <Text style={styles.headerSubtitulo}>Ordem de serviço #{id}</Text>
         </View>
       </View>
+      <FaixaSemInternet />
 
       {carregando ? (
         <View style={styles.centro}>
@@ -620,6 +701,41 @@ export default function OrdemDetalhesScreen() {
                 </Text>
               </View>
             )}
+
+            {/* FEITO SEM INTERNET, AINDA NÃO ENVIADO */}
+            {pendentes.map(acao => (
+              <View key={acao.chave} style={[styles.pendenteEnvio, acao.situacao === 'erro' && styles.pendenteEnvioErro]}>
+                <Ionicons name={acao.situacao === 'erro' ? 'alert-circle' : 'cloud-upload-outline'} size={20} color={acao.situacao === 'erro' ? '#b91c1c' : '#b45309'} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.pendenteEnvioTitulo, acao.situacao === 'erro' && { color: '#b91c1c' }]}>
+                    {acao.situacao === 'erro'
+                      ? (acao.tipo === 'iniciar' ? 'O servidor recusou o início' : 'O servidor recusou a conclusão')
+                      : acao.situacao === 'enviando'
+                        ? 'Enviando...'
+                        : (acao.tipo === 'iniciar' ? 'Início aguardando envio' : 'Conclusão aguardando envio')}
+                  </Text>
+                  <Text style={styles.pendenteEnvioTexto}>
+                    {acao.situacao === 'erro' && acao.mensagem
+                      ? acao.mensagem
+                      : `Feito sem internet ${formatarDataHora(acao.criadaEm)}${acao.fotos.length ? ` · ${acao.fotos.filter(f => !f.enviada).length} foto(s) guardada(s)` : ''}. Vai sozinho quando a conexão voltar.`}
+                  </Text>
+                  <View style={styles.pendenteEnvioBotoes}>
+                    <TouchableOpacity disabled={acao.situacao === 'enviando'} onPress={() => {
+                      void enviarFila(true).then(() => setTentativa(v => v + 1));
+                    }}>
+                      <Text style={styles.atualizarTexto}>Enviar agora</Text>
+                    </TouchableOpacity>
+                    {acao.situacao === 'erro' && (
+                      <TouchableOpacity onPress={() => {
+                        void descartarAcao(acao.chave).catch(() => undefined).then(() => setTentativa(v => v + 1));
+                      }}>
+                        <Text style={[styles.atualizarTexto, { color: '#b91c1c' }]}>Descartar</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </View>
+            ))}
 
             {/* INICIAR ORDEM DE SERVIÇO */}
             {ordem.status === 'Nova' && (
@@ -1040,6 +1156,11 @@ export default function OrdemDetalhesScreen() {
 }
 
 const styles = StyleSheet.create({
+  pendenteEnvio: { flexDirection: 'row', gap: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 10, padding: 12, marginTop: 12 },
+  pendenteEnvioErro: { backgroundColor: '#fef2f2', borderColor: '#fca5a5' },
+  pendenteEnvioTitulo: { color: '#92400e', fontWeight: 'bold', fontSize: 14 },
+  pendenteEnvioTexto: { color: '#475569', fontSize: 13, marginTop: 3, lineHeight: 18 },
+  pendenteEnvioBotoes: { flexDirection: 'row', gap: 18, marginTop: 8 },
   container: { flex: 1, backgroundColor: '#f1f5f9' },
   header: { backgroundColor: AZUL, paddingHorizontal: 20, paddingBottom: 22, flexDirection: 'row', alignItems: 'center', gap: 14 },
   voltar: { padding: 5 },
