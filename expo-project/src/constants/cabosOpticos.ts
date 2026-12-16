@@ -3,26 +3,17 @@
 export const NENHUM_CABO = 'Sem cabo (não usa cabo)';
 
 export const TIPOS_CABO: string[] = [
-  'Mini drop',
+  // Só os cabos que a empresa usa (Marcos, 16/12).
   'Drop flat (low friction)',
   'Drop figura 8',
-  'Drop circular',
   'Autossustentado AS-80',
   'Autossustentado AS-120',
-  'Autossustentado AS-200',
-  'Autossustentado ASU (unitubo)',
-  'Cabo espinado',
-  'Subterrâneo em duto',
-  'Diretamente enterrado (armado)',
-  'Cabo interno (indoor)',
-  'Cordão óptico / pigtail',
-  'Outro',
   NENHUM_CABO,
 ];
 
 export const FIBRAS_CABO: number[] = [1, 2, 4, 6, 12, 24, 36, 48, 72, 96, 144, 288];
 
-// Separa o texto gravado ("Mini drop · 1 F.O") em tipo + fibras para preencher o campo.
+// Separa o texto gravado ("Drop figura 8 · 1 F.O") em tipo + fibras para preencher o campo.
 export function separarCabo(cabo?: string | null): { tipo: string; fibras: number | null } {
   if (!cabo) return { tipo: '', fibras: null };
   const [tipo, resto] = cabo.split(' · ');
