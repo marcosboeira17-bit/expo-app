@@ -263,6 +263,8 @@ export default function GuiaTecnicoScreen() {
           <LinhaConfig rotulo="IP" valor="192.168.2.200" cor={LARANJA} />
           <LinhaConfig rotulo="Máscara" valor="255.255.255.0" cor={LARANJA} />
           <LinhaConfig rotulo="Gateway" valor="192.168.2.1" cor={LARANJA} />
+          <LinhaConfig rotulo="DNS primário" valor="10.250.250.254" cor={LARANJA} />
+          <LinhaConfig rotulo="DNS secundário" valor="1.1.1.1" cor={LARANJA} />
           <LinhaConfig rotulo="IP de LAN" valor="192.168.3.1" cor={AZUL} />
 
           <View style={styles.aviso}>
