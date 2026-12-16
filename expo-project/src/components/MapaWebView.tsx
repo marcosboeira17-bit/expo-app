@@ -31,7 +31,12 @@ export type OpcoesExtrasMapa = {
   iniciarNaLocalizacao?: boolean;
   // Botão e bolinhas dos colegas técnicos (só técnicos, tela Mapa).
   mostrarColegas?: boolean;
+  // Mapinha das reservas de cabo: tocar no mapa marca uma reserva.
+  marcarReserva?: boolean;
 };
+
+// Reserva de cabo desenhada no mapa (solicitada = anel laranja, colocada = verde).
+export type ReservaMapa = { chave: string | number; numero: number; lat: number; lon: number; tipo: 'solicitada' | 'colocada'; anotacao?: string | null };
 
 export default function MapaWebView({
   ponto = null,
@@ -39,9 +44,18 @@ export default function MapaWebView({
   colegas,
   aoLocalizar,
   aoEscolherCaixa,
+  reservas,
+  reservaSelecionada = null,
+  rede,
+  aoMarcarReserva,
   dentroDeRolagem = false,
   style,
 }: {
+  // Reservas de cabo para desenhar; rede: o mapa vai até as caixas dela.
+  reservas?: ReservaMapa[];
+  reservaSelecionada?: string | number | null;
+  rede?: string;
+  aoMarcarReserva?: (lat: number, lon: number) => void;
   ponto?: PontoMapa | null;
   extras?: OpcoesExtrasMapa;
   // Posições dos colegas técnicos; mandadas ao mapa sempre que mudam.
@@ -60,8 +74,8 @@ export default function MapaWebView({
   const [erro, setErro] = useState<string | null>(null);
 
   // Callbacks mais recentes sem reiniciar o mapa a cada render da tela.
-  const callbacks = useRef({ aoLocalizar, aoEscolherCaixa });
-  callbacks.current = { aoLocalizar, aoEscolherCaixa };
+  const callbacks = useRef({ aoLocalizar, aoEscolherCaixa, aoMarcarReserva });
+  callbacks.current = { aoLocalizar, aoEscolherCaixa, aoMarcarReserva };
 
   const js = useCallback((codigo: string) => {
     webview.current?.injectJavaScript(`${codigo};true;`);
@@ -76,6 +90,23 @@ export default function MapaWebView({
     if (mapaIniciado.current && colegasJson !== 'null') js(`window.receberColegas(${colegasJson})`);
   }, [colegasJson, js]);
 
+  // Reservas: manda ao mapa sempre que mudam (e quando ele fica pronto).
+  const reservasJson = reservas ? JSON.stringify(reservas) : null;
+  const reservasAtuais = useRef<string | null>(null);
+  const extrasReserva = useRef({ selecionada: reservaSelecionada, rede: rede ?? '' });
+  const enviarReservas = useCallback(() => {
+    if (!mapaIniciado.current || reservasAtuais.current === null) return;
+    js(`window.receberReservas(${reservasAtuais.current}, ${JSON.stringify(extrasReserva.current.selecionada)}, ${JSON.stringify(extrasReserva.current.rede)})`);
+  }, [js]);
+  useEffect(() => {
+    reservasAtuais.current = reservasJson;
+    extrasReserva.current = { selecionada: reservaSelecionada, rede: rede ?? '' };
+    enviarReservas();
+  }, [reservasJson, reservaSelecionada, rede, enviarReservas]);
+  useEffect(() => {
+    if (mapaIniciado.current && rede) js(`window.enquadrarRede(${JSON.stringify(rede)})`);
+  }, [rede, js]);
+
   const iniciar = useCallback(async () => {
     setCarregando(true);
     setErro(null);
@@ -86,12 +117,13 @@ export default function MapaWebView({
       js(`window.iniciarMapa(${JSON.stringify(lista.cidades)}, ${JSON.stringify(aviso)}, ${pontoJson}, ${extrasJson})`);
       mapaIniciado.current = true;
       if (colegasAtuais.current !== 'null') js(`window.receberColegas(${colegasAtuais.current})`);
+      enviarReservas();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível abrir o mapa.');
     } finally {
       setCarregando(false);
     }
-  }, [js, pontoJson, extrasJson]);
+  }, [js, pontoJson, extrasJson, enviarReservas]);
 
   const enviarCidade = useCallback(async (id: number) => {
     const cidade = cidades.current.find((c) => c.id === id);
@@ -175,6 +207,9 @@ export default function MapaWebView({
     else if (msg.tipo === 'geoIniciar' && typeof msg.id === 'number') void iniciarGps(msg.id, !!msg.unico);
     else if (msg.tipo === 'geoParar' && typeof msg.id === 'number') pararGps(msg.id);
     else if (msg.tipo === 'escolherCaixa' && typeof msg.nome === 'string') callbacks.current.aoEscolherCaixa?.(msg.nome);
+    else if (msg.tipo === 'marcarReserva' && typeof msg.lat === 'number' && typeof msg.lon === 'number') {
+      callbacks.current.aoMarcarReserva?.(msg.lat, msg.lon);
+    }
     else if (msg.tipo === 'localizado' && typeof msg.lat === 'number' && typeof msg.lon === 'number') {
       callbacks.current.aoLocalizar?.({ lat: msg.lat, lon: msg.lon, precisao: msg.precisao ?? 0, perto: msg.perto ?? [] });
     }

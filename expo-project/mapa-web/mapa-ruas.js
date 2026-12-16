@@ -89,6 +89,11 @@
       '.mr-botao.cinza{background:#8a93a6}',
       '.mr-botao:disabled{opacity:.45;cursor:default}',
       '.mr-colega{display:flex;flex-direction:column;align-items:center;cursor:pointer}',
+      // Reservas de cabo: solicitada = anel laranja tracejado; colocada = bolinha verde cheia.
+      '.mr-reserva{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 12px "Segoe UI",Roboto,Arial,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.45)}',
+      '.mr-reserva.solicitada{background:rgba(255,152,0,.18);border:3px dashed #ff9800;color:#ffb74d}',
+      '.mr-reserva.colocada{background:#16a34a;border:2px solid #fff;color:#fff}',
+      '.mr-reserva.selecionada{outline:3px solid #fff;outline-offset:2px}',
       '.mr-colega-ic{width:30px;height:30px;border-radius:50%;background:#ff8f00;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}',
       '.mr-colega-nome{margin-top:2px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;white-space:nowrap}',
       '.mr-colega.antigo{opacity:.6}',
@@ -487,6 +492,7 @@
           });
           desenharCidades();
           if (caixaPendente) irParaCaixa(caixaPendente.nome, caixaPendente.abrir);
+          if (redePendente) enquadrarRede(redePendente);
         })
         .catch(function (erro) {
           mostrarAviso('Não foi possível carregar as caixas: ' + (erro && erro.message ? erro.message : erro), 6);
@@ -710,6 +716,8 @@
     // Toque numa rua: mostra nome, bairro e cidade.
     mapa.on('click', function (e) {
       if (medindo) { adicionarPontoMedida(e.point, e.lngLat); return; }
+      // Mapinha das reservas de cabo: tocar no mapa marca uma reserva ali.
+      if (opcoes.aoMarcarReserva) { fecharCartao(); opcoes.aoMarcarReserva(e.lngLat.lat, e.lngLat.lng); return; }
       var p = e.point;
       var caixa = caixasVisiveis && mapa.getLayer('caixas')
         ? mapa.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ['caixas', 'caixas-grupo'] })
@@ -1127,9 +1135,58 @@
       }, 'bottom-right');
     }
 
+    // ===== Reservas de cabo (mapinha da O.S.) =====
+    // lista: [{ chave, numero, lat, lon, tipo: 'solicitada'|'colocada', anotacao }]
+    var marcadoresReserva = [];
+    function definirReservas(lista, selecionada) {
+      marcadoresReserva.forEach(function (m) { m.remove(); });
+      marcadoresReserva = [];
+      (lista || []).forEach(function (rv) {
+        if (!isFinite(rv.lat) || !isFinite(rv.lon)) return;
+        var div = el('div', 'mr-reserva ' + (rv.tipo === 'colocada' ? 'colocada' : 'solicitada') +
+          (selecionada != null && selecionada === rv.chave ? ' selecionada' : ''), String(rv.numero || ''));
+        div.title = (rv.tipo === 'colocada' ? 'Reserva colocada' : 'Reserva solicitada') + (rv.anotacao ? ': ' + rv.anotacao : '');
+        div.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (opcoes.aoTocarReserva) { opcoes.aoTocarReserva(rv); return; }
+          abrirCartao({
+            titulo: (rv.tipo === 'colocada' ? 'Reserva colocada' : 'Reserva solicitada') + (rv.numero ? ' ' + rv.numero : ''),
+            linhas: [rv.anotacao || 'Sem anotação.']
+          });
+        });
+        marcadoresReserva.push(new maplibregl.Marker({ element: div }).setLngLat([rv.lon, rv.lat]).addTo(mapa));
+      });
+    }
+    // Enquadra as reservas (e a rede, se houver) para ver todas juntas.
+    function enquadrarReservas(lista) {
+      var pts = (lista || []).filter(function (rv) { return isFinite(rv.lat) && isFinite(rv.lon); });
+      if (!pts.length) return false;
+      var b = new maplibregl.LngLatBounds([pts[0].lon, pts[0].lat], [pts[0].lon, pts[0].lat]);
+      pts.forEach(function (rv) { b.extend([rv.lon, rv.lat]); });
+      mapa.fitBounds(b, { padding: 50, maxZoom: 17, duration: 0 });
+      return true;
+    }
+    // Leva o mapa até as caixas da rede escolhida na O.S.
+    var redePendente = null;
+    function enquadrarRede(rede) {
+      var k = normalizar(rede || '').trim();
+      if (!k) return false;
+      if (!indiceCaixas.length) { redePendente = rede; return false; }
+      redePendente = null;
+      var da = indiceCaixas.filter(function (it) { return normalizar(it.props.rede || '').trim() === k; });
+      if (!da.length) return false;
+      var b = new maplibregl.LngLatBounds(da[0].coord, da[0].coord);
+      da.forEach(function (it) { b.extend(it.coord); });
+      mapa.fitBounds(b, { padding: 40, maxZoom: 17, duration: 0 });
+      return true;
+    }
+
     return {
       mapa: mapa,
       mostrarAviso: mostrarAviso,
+      definirReservas: definirReservas,
+      enquadrarReservas: enquadrarReservas,
+      enquadrarRede: enquadrarRede,
       recarregar: function () { carregarCidades(cidades); },
       recarregarCaixas: carregarCaixas,
       // Controle "minha localização" (null quando opcoes.localizacao está desligado).

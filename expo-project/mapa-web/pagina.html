@@ -169,6 +169,10 @@
       podeEditar: false,
       localizacao: true,
       mostrarColegas: !!extras.mostrarColegas,
+      // Mapinha das reservas de cabo: tocar no mapa marca uma reserva.
+      aoMarcarReserva: extras.marcarReserva
+        ? function (lat, lon) { enviar({ tipo: 'marcarReserva', lat: lat, lon: lon }); }
+        : null,
       ponto: ponto || null,
       textoSemCidades: 'O mapa ainda não foi importado. Peça ao administrador para importar as ruas no sistema web.'
     });
@@ -185,6 +189,19 @@
         if (api.mapa.loaded()) ligar(); else api.mapa.once('load', ligar);
       }
     }
+  };
+
+  // Reservas de cabo (solicitadas e colocadas) e a rede da O.S.
+  var reservasEnquadradas = false;
+  window.receberReservas = function (lista, selecionada, rede) {
+    if (!api || !api.definirReservas) return;
+    api.definirReservas(lista, selecionada);
+    if (!reservasEnquadradas) {
+      reservasEnquadradas = api.enquadrarReservas(lista) || api.enquadrarRede(rede);
+    }
+  };
+  window.enquadrarRede = function (rede) {
+    if (api && api.enquadrarRede) api.enquadrarRede(rede);
   };
 
   // Colegas técnicos que compartilham a localização (tela Mapa do app).

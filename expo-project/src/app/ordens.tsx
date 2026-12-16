@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   StyleSheet,
   RefreshControl,
+  Modal,
+  ScrollView,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -63,6 +65,9 @@ export default function OrdensScreen() {
 
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
   const [pesquisa, setPesquisa] = useState('');
+  // Filtro por rede ('' = todas) e a lista de redes aberta.
+  const [rede, setRede] = useState('');
+  const [escolhendoRede, setEscolhendoRede] = useState(false);
   const { filtro: filtroInicial } = useLocalSearchParams<{ filtro?: string }>();
   const [filtro, setFiltro] = useState<Filtro>(filtroValido(filtroInicial));
 
@@ -103,6 +108,16 @@ export default function OrdensScreen() {
   // Alguém alterou uma O.S.: atualiza a lista sem perder filtro e pesquisa.
   useAlteracoesOrdens(() => { void carregar(); });
 
+  // Redes que aparecem nas O.S. carregadas.
+  const redes = useMemo(() => {
+    const mapa = new Map<string, string>();
+    ordens.forEach(o => {
+      const nome = o.rede?.trim();
+      if (nome && !mapa.has(nome.toLocaleLowerCase('pt-BR'))) mapa.set(nome.toLocaleLowerCase('pt-BR'), nome);
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  }, [ordens]);
+
   const ordensFiltradas = ordens.filter(o => {
     const correspondeFiltro =
       filtro === 'Todas'
@@ -114,9 +129,14 @@ export default function OrdensScreen() {
     const correspondePesquisa =
       o.titulo.toLocaleLowerCase('pt-BR').includes(termo) ||
       o.localServico.toLocaleLowerCase('pt-BR').includes(termo) ||
+      (o.rede ?? '').toLocaleLowerCase('pt-BR').includes(termo) ||
+      (o.caixa ?? '').toLocaleLowerCase('pt-BR').includes(termo) ||
       String(o.id).includes(termo);
 
-    return correspondeFiltro && correspondePesquisa;
+    const correspondeRede = !rede ||
+      (o.rede ?? '').trim().toLocaleLowerCase('pt-BR') === rede.toLocaleLowerCase('pt-BR');
+
+    return correspondeFiltro && correspondePesquisa && correspondeRede;
   });
 
   return (
@@ -141,11 +161,54 @@ export default function OrdensScreen() {
         <Ionicons name="search" size={20} color="#64748b" />
         <TextInput
           style={styles.input}
-          placeholder="Pesquisar título, local ou número"
+          placeholder="Pesquisar título, local, rede ou número"
           value={pesquisa}
           onChangeText={setPesquisa}
         />
       </View>
+
+      <View style={styles.linhaRede}>
+        <TouchableOpacity
+          style={[styles.botaoRede, !!rede && styles.botaoRedeAtivo]}
+          onPress={() => setEscolhendoRede(true)}
+          accessibilityRole="button"
+          accessibilityLabel={rede ? `Filtrando pela rede ${rede}` : 'Filtrar por rede'}
+        >
+          <Ionicons name="git-network-outline" size={16} color={rede ? '#fff' : '#334155'} />
+          <Text style={[styles.botaoRedeTexto, !!rede && styles.botaoRedeTextoAtivo]}>
+            {rede ? `Rede ${rede}` : 'Todas as redes'}
+          </Text>
+          <Ionicons name="chevron-down" size={15} color={rede ? '#fff' : '#64748b'} />
+        </TouchableOpacity>
+        {!!rede && (
+          <TouchableOpacity onPress={() => setRede('')} hitSlop={10} accessibilityLabel="Limpar filtro de rede">
+            <Text style={styles.limparRede}>Limpar</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <Modal visible={escolhendoRede} transparent animationType="fade" onRequestClose={() => setEscolhendoRede(false)}>
+        <TouchableOpacity style={styles.modalFundo} activeOpacity={1} onPress={() => setEscolhendoRede(false)}>
+          <View style={styles.modalCartao}>
+            <Text style={styles.modalTitulo}>Filtrar por rede</Text>
+            <ScrollView style={{ maxHeight: 420 }}>
+              {['', ...redes].map(nome => (
+                <TouchableOpacity
+                  key={nome || '__todas'}
+                  style={styles.opcaoRede}
+                  onPress={() => { setRede(nome); setEscolhendoRede(false); }}
+                >
+                  <Text style={[styles.opcaoRedeTexto, nome === rede && styles.opcaoRedeAtiva]}>
+                    {nome ? `Rede ${nome}` : 'Todas as redes'}
+                  </Text>
+                  {nome === rede && <Ionicons name="checkmark" size={18} color="#0d47a1" />}
+                </TouchableOpacity>
+              ))}
+              {redes.length === 0 && <Text style={styles.info}>Nenhuma O.S. com rede nesta lista.</Text>}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <View style={styles.filtros}>
         {FILTROS.map(item => (
@@ -216,6 +279,7 @@ export default function OrdensScreen() {
               <View style={styles.cardTopo}>
                 <Text style={styles.cardTitulo}>
                   OS #{item.id} — {item.titulo}
+                  {!!item.rede?.trim() && <Text style={styles.redeTitulo}>{'  ·  '}{item.rede.trim()}</Text>}
                 </Text>
               </View>
 
@@ -247,6 +311,18 @@ export default function OrdensScreen() {
               <Text style={styles.prioridade}>
                 Prioridade: {item.prioridade}
               </Text>
+
+              {/* Prévia do serviço a executar */}
+              {!!item.descricao?.trim() && (
+                <Text style={styles.previa} numberOfLines={2}>
+                  <Text style={styles.previaRotulo}>Problema: </Text>{item.descricao.trim()}
+                </Text>
+              )}
+              {!!item.observacoes?.trim() && (
+                <Text style={styles.previa} numberOfLines={2}>
+                  <Text style={styles.previaRotulo}>Obs./Solicitação: </Text>{item.observacoes.trim()}
+                </Text>
+              )}
 
     <TouchableOpacity
   onPress={() => {
@@ -412,6 +488,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 10,
   },
+  redeTitulo: { color: '#0d47a1', fontWeight: '700' },
+  previa: { color: '#475569', fontSize: 13, marginTop: 6, lineHeight: 18 },
+  previaRotulo: { color: '#1e293b', fontWeight: '600' },
+  linhaRede: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: -6, marginBottom: 10 },
+  botaoRede: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  botaoRedeAtivo: { backgroundColor: '#0d47a1', borderColor: '#0d47a1' },
+  botaoRedeTexto: { color: '#334155', fontSize: 13, fontWeight: '600' },
+  botaoRedeTextoAtivo: { color: '#fff' },
+  limparRede: { color: '#0d47a1', fontWeight: '600', fontSize: 13 },
+  modalFundo: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 24 },
+  modalCartao: { backgroundColor: '#fff', borderRadius: 16, padding: 18, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  modalTitulo: { fontSize: 17, fontWeight: 'bold', color: '#0f172a', marginBottom: 8 },
+  opcaoRede: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  opcaoRedeTexto: { color: '#334155', fontSize: 15 },
+  opcaoRedeAtiva: { color: '#0d47a1', fontWeight: '700' },
   detalhes: {
     color: '#0d47a1',
     fontWeight: 'bold',

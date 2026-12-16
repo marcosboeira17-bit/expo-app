@@ -15,6 +15,9 @@ import {
 } from 'react-native';
 
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
+import CampoCabo from '../components/CampoCabo';
+import CampoReservasCabo, { type PontoReserva } from '../components/CampoReservasCabo';
+import { NENHUM_CABO } from '../constants/cabosOpticos';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -91,6 +94,10 @@ export default function OrdemDetalhesScreen() {
   const [erroInicio, setErroInicio] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const [servicoExecutado, setServicoExecutado] = useState('');
+  // Fechamento: cabo utilizado (obrigatório) e reservas deixadas (opcional).
+  const [cabo, setCabo] = useState<{ tipo: string; fibras: number | null }>({ tipo: '', fibras: null });
+  const [erroCabo, setErroCabo] = useState<string | null>(null);
+  const [reservasColocadas, setReservasColocadas] = useState<PontoReserva[]>([]);
   const [confirmandoConclusao, setConfirmandoConclusao] = useState(false);
   const [concluindo, setConcluindo] = useState(false);
   const [fotosFechamento, setFotosFechamento] = useState<ImagePicker.ImagePickerAsset[]>([]);
@@ -454,6 +461,13 @@ export default function OrdemDetalhesScreen() {
       setErroInicio('Descreva o serviço executado antes de concluir a O.S.');
       return;
     }
+    if (!cabo.tipo || (cabo.tipo !== NENHUM_CABO && !cabo.fibras)) {
+      const msg = !cabo.tipo ? 'Selecione o cabo utilizado.' : 'Selecione a quantidade de fibras do cabo.';
+      setErroCabo(msg);
+      setErroInicio(msg);
+      return;
+    }
+    setErroCabo(null);
     const faltam = fotosFaltandoParaConcluir();
     if (faltam > 0) {
       setErroInicio(faltam === 1
@@ -501,17 +515,27 @@ export default function OrdemDetalhesScreen() {
       }
       if (sessaoTela.current !== sessao) return;
       setProgressoFotos('Registrando conclusão...');
-      const resultado = await concluirOrdemServico(ordemId, descricao);
+      const resultado = await concluirOrdemServico(ordemId, descricao, {
+        caboTipo: cabo.tipo,
+        caboFibras: cabo.tipo === NENHUM_CABO ? null : cabo.fibras,
+        reservasCabo: reservasColocadas.map(p => ({ latitude: p.latitude, longitude: p.longitude, anotacao: p.anotacao.trim() || null })),
+      });
       if (sessaoTela.current !== sessao) return;
       setOrdem(anterior => anterior?.id === ordemId ? {
         ...anterior,
         status: resultado.status,
         servicoExecutado: resultado.servicoExecutado,
+        caboUtilizado: resultado.caboUtilizado ?? null,
+        reservasCabo: [
+          ...(anterior.reservasCabo ?? []).filter(rv => rv.tipo === 'solicitada'),
+          ...reservasColocadas.map((p, i) => ({ id: -1 - i, tipo: 'colocada' as const, latitude: p.latitude, longitude: p.longitude, anotacao: p.anotacao || null })),
+        ],
         tecnicoExecutorId: resultado.tecnicoExecutorId,
         tecnicoExecutorNome: resultado.tecnicoExecutorNome,
         dataConclusao: resultado.dataConclusao,
         podeConcluir: resultado.podeConcluir,
       } : anterior);
+      setReservasColocadas([]);
       setServicoExecutado(resultado.servicoExecutado);
       setSucesso(resultado.mensagem);
     } catch (e) {
@@ -828,6 +852,22 @@ export default function OrdemDetalhesScreen() {
                   editable={!concluindo && !confirmandoConclusao && !selecionandoFotos}
                   accessibilityLabel="Serviço executado"
                 />
+                <CampoCabo
+                  tipo={cabo.tipo}
+                  fibras={cabo.fibras}
+                  onChange={v => { setCabo(v); setErroCabo(null); }}
+                  erro={erroCabo}
+                  desabilitado={concluindo || confirmandoConclusao}
+                />
+                <Text style={styles.fotosTitulo}>Reservas de cabo (opcional)</Text>
+                <CampoReservasCabo
+                  modo="colocar"
+                  rede={ordem.rede ?? ''}
+                  fixas={(ordem.reservasCabo ?? []).filter(rv => rv.tipo === 'solicitada')}
+                  pontos={reservasColocadas}
+                  onChange={setReservasColocadas}
+                  desabilitado={concluindo || confirmandoConclusao}
+                />
                 <Text style={styles.fotosTitulo}>Anexar fotos do serviço{fotosFaltandoParaConcluir() > 0 && <Text style={styles.asterisco}> *</Text>}</Text>
                 <Text style={styles.confirmacaoTexto}>
                   Obrigatório: no mínimo {ordem.minimoFotosConclusao ?? 2} fotos do serviço para concluir.
@@ -939,7 +979,17 @@ export default function OrdemDetalhesScreen() {
             {ordem.status === 'Concluida' || ordem.servicoExecutado ? (
               <Campo titulo="Serviço executado" valor={ordem.servicoExecutado} />
             ) : null}
+            {ordem.caboUtilizado ? <Campo titulo="Cabo utilizado" valor={ordem.caboUtilizado} /> : null}
           </View>
+
+          {/* RESERVAS DE CABO (só para ver; o técnico marca no fechamento) */}
+          {(ordem.reservasCabo?.length ?? 0) > 0 &&
+            !((ordem.status === 'EmAndamento' || ordem.status === 'Pendente') && ordem.podeConcluir === true) && (
+            <View style={styles.card}>
+              <Text style={styles.secao}>Reservas de cabo</Text>
+              <CampoReservasCabo modo="ver" rede={ordem.rede ?? ''} fixas={ordem.reservasCabo ?? []} />
+            </View>
+          )}
 
           {/* LOCALIZAÇÃO (GPS) */}
           <LocalizacaoOrdem

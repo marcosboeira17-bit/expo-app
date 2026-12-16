@@ -51,6 +51,13 @@ export type OrdemServico = {
   podeEditar?: boolean;
   prazoEdicao?: string | null;
   servicoExecutado?: string | null;
+  // Cabo óptico usado no serviço (escolhido no fechamento)
+  caboUtilizado?: string | null;
+  // Reservas de cabo do mapinha: solicitadas (abertura) e colocadas (técnico)
+  reservasCabo?: {
+    id: number; tipo: 'solicitada' | 'colocada'; latitude: number; longitude: number;
+    anotacao?: string | null; usuarioNome?: string | null;
+  }[];
   tecnicoExecutorId?: number | null;
   tecnicoExecutorNome?: string | null;
   podeConcluir?: boolean;
@@ -91,6 +98,8 @@ export type CriarOrdemServico = {
   latitude?: number | null;
   longitude?: number | null;
   precisaoLocalizacao?: number | null;
+  // Reservas de cabo pedidas no mapinha (opcional)
+  reservasCabo?: { latitude: number; longitude: number; anotacao: string | null }[];
 };
 
 // ==========================================
@@ -307,15 +316,24 @@ export type ResultadoConclusao = {
   id: number;
   status: 'Concluida';
   servicoExecutado: string;
+  caboUtilizado?: string | null;
   tecnicoExecutorId: number;
   tecnicoExecutorNome: string;
   dataConclusao: string;
   podeConcluir: false;
 };
 
+// Cabo utilizado (obrigatório) e reservas que o técnico deixou (opcional).
+export type DadosConclusao = {
+  caboTipo: string;
+  caboFibras: number | null;
+  reservasCabo: { latitude: number; longitude: number; anotacao: string | null }[];
+};
+
 export async function concluirOrdemServico(
   id: number,
-  servicoExecutado: string
+  servicoExecutado: string,
+  extras: DadosConclusao
 ): Promise<ResultadoConclusao> {
   validarId(id);
   const servico = servicoExecutado.trim();
@@ -325,7 +343,7 @@ export async function concluirOrdemServico(
   const resposta = await fetch(`${API_URL}/api/ordensservico/${id}/concluir`, {
     method: 'PATCH',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ servicoExecutado: servico }),
+    body: JSON.stringify({ servicoExecutado: servico, ...extras }),
   });
   await verificarResposta(resposta);
   const resultado = await resposta.json().catch(() => null);

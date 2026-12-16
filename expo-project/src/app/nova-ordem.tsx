@@ -13,6 +13,7 @@ import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import MapinhaNovaOrdem from '../components/MapinhaNovaOrdem';
+import CampoReservasCabo, { type PontoReserva } from '../components/CampoReservasCabo';
 import { RotuloCampo, ErroCampo, CORES_VALIDACAO } from '../components/RotuloCampo';
 import { buscarRedesCaixas, chaveBusca, CIDADES_OS, daCidade } from '../services/redesCaixas';
 import type { PontoGps } from '../services/localizacao';
@@ -149,6 +150,8 @@ export default function NovaOrdemScreen() {
   const [rede, setRede] = useState('');
   const [caixa, setCaixa] = useState('');
   const [localizacao, setLocalizacao] = useState<PontoGps | null>(null);
+  // Reservas de cabo pedidas ao técnico (opcional), marcadas no mapinha.
+  const [reservas, setReservas] = useState<PontoReserva[]>([]);
   const [dataEntrega, setDataEntrega] = useState('');
   const [turnoEntrega, setTurnoEntrega] = useState('');
   const [tecnico, setTecnico] = useState('');
@@ -325,6 +328,7 @@ export default function NovaOrdemScreen() {
             latitude: localizacao?.latitude ?? null,
             longitude: localizacao?.longitude ?? null,
             precisaoLocalizacao: localizacao?.precisao ?? null,
+            reservasCabo: reservas.map(p => ({ latitude: p.latitude, longitude: p.longitude, anotacao: p.anotacao.trim() || null })),
           }, fotos);
 
       setMensagem({
@@ -393,6 +397,12 @@ export default function NovaOrdemScreen() {
           <CampoData valor={dataEntrega} onChange={setDataEntrega} />
           <Seletor label="Turno de entrega" valor={turnoEntrega} opcoes={TURNOS} onSelecionar={setTurnoEntrega} placeholder="Selecione o turno" />
         </Secao>
+
+        {Platform.OS !== 'web' && (!!rede.trim() || reservas.length > 0) && (
+          <Secao titulo="Reservas de cabo (opcional)" icone="radio-button-on-outline">
+            <CampoReservasCabo modo="solicitar" rede={rede} pontos={reservas} onChange={setReservas} desabilitado={salvando} />
+          </Secao>
+        )}
 
         <Secao titulo="Localização no mapa (opcional)" icone="location-outline">
           <CampoLocalizacao valor={localizacao} onChange={setLocalizacao} desabilitado={salvando} />
