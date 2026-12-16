@@ -9,6 +9,7 @@ import AvisoTempoReal from '@/components/AvisoTempoReal';
 // Importado aqui (no carregamento do app) para a tarefa de localização em
 // segundo plano existir também quando o Android acorda o app fechado.
 import { retomarCompartilhamento } from '@/services/localizacaoTecnicos';
+import { iniciarEnvioAutomatico } from '@/services/filaOrdens';
 
 // A splash nativa não deve bloquear a navegação no navegador.
 if (Platform.OS !== 'web') {
@@ -16,6 +17,11 @@ if (Platform.OS !== 'web') {
 }
 
 export default function RootLayout() {
+  // O.S. abertas sem internet: envia sozinho quando a conexão volta.
+  useEffect(() => {
+    iniciarEnvioAutomatico();
+  }, []);
+
   useEffect(() => {
     if (Platform.OS !== 'android') return;
 

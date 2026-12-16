@@ -3,6 +3,16 @@ import type { ImagePickerAsset } from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { fetch as expoFetch } from 'expo/fetch';
 import { anexarFotoFormulario, enviarFoto } from './fotos';
+import { comCopiaLocal, gravarDados, lerDados } from './dadosOffline';
+
+// Sem internet ou servidor fora do ar (o pedido nem chegou a ter resposta).
+// A Nova O.S. usa isso para guardar a O.S. no celular e enviar depois.
+export class FalhaConexaoError extends Error {
+  constructor(mensagem = 'Sem conexão com o servidor.') {
+    super(mensagem);
+    this.name = 'FalhaConexaoError';
+  }
+}
 
 // ==========================================
 // CONFIGURAÇÃO DA API INFRA SYSTEM
@@ -91,6 +101,10 @@ export type CriarOrdemServico = {
   latitude?: number | null;
   longitude?: number | null;
   precisaoLocalizacao?: number | null;
+  // O.S. aberta sem internet: chave única (não duplica no reenvio)
+  // e hora em que foi preenchida no celular.
+  chaveEnvio?: string | null;
+  dataCriacaoAparelho?: string | null;
 };
 
 // ==========================================
@@ -185,8 +199,20 @@ async function verificarResposta(
 // Arquivadas: GET /api/ordensservico?arquivadas=true
 // ==========================================
 
+// Sem internet: devolve a última lista guardada no celular.
 export async function buscarOrdensServico(
   arquivadas = false
+): Promise<OrdemServico[]> {
+  const ordens = await comCopiaLocal(
+    arquivadas ? 'ordens-arquivadas' : 'ordens',
+    () => buscarOrdensServicoServidor(arquivadas)
+  );
+  if (!arquivadas) void guardarDetalhesAbertas(ordens);
+  return ordens;
+}
+
+async function buscarOrdensServicoServidor(
+  arquivadas: boolean
 ): Promise<OrdemServico[]> {
 
   const headers = await obterHeaders();
@@ -218,11 +244,42 @@ export async function buscarOrdensServico(
 // Endpoint: GET /api/ordensservico/{id}
 // ==========================================
 
+// Sem internet: devolve os detalhes guardados; se a O.S. nunca foi
+// aberta neste celular, usa o que veio na lista.
 export async function buscarOrdemPorId(
   id: number
 ): Promise<OrdemServico> {
-
   validarId(id);
+  try {
+    return await comCopiaLocal(`ordem-${id}`, () => buscarOrdemPorIdServidor(id));
+  } catch (erro) {
+    const lista = await lerDados<OrdemServico[]>('ordens');
+    const daLista = lista?.dados.find(o => o.id === id);
+    if (!daLista || /sess[aã]o|permiss|n[aã]o encontrad/i.test(erro instanceof Error ? erro.message : '')) throw erro;
+    return daLista;
+  }
+}
+
+// Depois de carregar a lista com internet, guarda os detalhes das O.S.
+// em aberto (até 40), para abrir cada uma mesmo sem internet.
+// No máximo uma vez a cada 15 minutos.
+let ultimaGuardaDetalhes = 0;
+async function guardarDetalhesAbertas(ordens: OrdemServico[]): Promise<void> {
+  if (Platform.OS === 'web' || Date.now() - ultimaGuardaDetalhes < 15 * 60 * 1000) return;
+  ultimaGuardaDetalhes = Date.now();
+  const abertas = ordens.filter(o => o.status !== 'Arquivada' && o.status !== 'Concluida').slice(0, 40);
+  for (const o of abertas) {
+    try {
+      await gravarDados(`ordem-${o.id}`, await buscarOrdemPorIdServidor(o.id));
+    } catch {
+      return; // caiu a internet: tenta na próxima vez
+    }
+  }
+}
+
+async function buscarOrdemPorIdServidor(
+  id: number
+): Promise<OrdemServico> {
 
   const headers = await obterHeaders();
 
@@ -427,7 +484,11 @@ export async function salvarLocalizacaoOrdem(
 // Endpoint: GET /api/ordensservico/tecnicos
 // ==========================================
 
-export async function buscarTecnicos():
+export async function buscarTecnicos(): Promise<Tecnico[]> {
+  return comCopiaLocal('tecnicos', buscarTecnicosServidor);
+}
+
+async function buscarTecnicosServidor():
   Promise<Tecnico[]> {
 
   const headers = await obterHeaders();
@@ -469,6 +530,8 @@ export async function criarOrdemServico(
   id: number;
   titulo: string;
   status: string;
+  // true quando o servidor já tinha recebido esta O.S. (mesma chaveEnvio)
+  repetida?: boolean;
 }> {
 
   if (fotos.length < 1) {
@@ -494,17 +557,34 @@ export async function criarOrdemServico(
 
   // Sem Content-Type: o fetch monta o multipart com o boundary.
   const requisicao = Platform.OS === 'web' ? fetch : expoFetch;
-  const resposta = (await requisicao(
-    `${API_URL}/api/ordensservico`,
-    {
-      method: 'POST',
-      headers: {
-        ...headers,
-        Accept: 'application/json',
-      },
-      body: formulario,
-    }
-  )) as unknown as Response;
+  // Sinal fraco pode deixar o envio parado: depois de 2 minutos desiste
+  // e a O.S. fica guardada no celular (a chaveEnvio evita duplicar).
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), 120000);
+  let resposta: Response;
+  try {
+    resposta = (await requisicao(
+      `${API_URL}/api/ordensservico`,
+      {
+        method: 'POST',
+        headers: {
+          ...headers,
+          Accept: 'application/json',
+        },
+        body: formulario,
+        signal: controle.signal,
+      }
+    )) as unknown as Response;
+  } catch {
+    throw new FalhaConexaoError('Sem internet no momento.');
+  } finally {
+    clearTimeout(limite);
+  }
+
+  // Servidor fora do ar ou reiniciando: dá para tentar de novo depois.
+  if (resposta.status >= 500 || resposta.status === 408 || resposta.status === 429) {
+    throw new FalhaConexaoError(`O servidor não respondeu (HTTP ${resposta.status}).`);
+  }
 
   await verificarResposta(resposta);
 

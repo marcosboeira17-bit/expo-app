@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   RefreshControl,
+  ScrollView,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,9 @@ import {
   OrdemServico,
 } from '../services/ordensServico';
 import { useAlteracoesOrdens } from '../services/tempoReal';
+import { aoEnviarOrdens } from '../services/filaOrdens';
+import FaixaSemInternet from '../components/FaixaSemInternet';
+import OrdensNaFila from '../components/OrdensNaFila';
 
 type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida' | 'Arquivada';
 
@@ -103,6 +107,9 @@ export default function OrdensScreen() {
   // Alguém alterou uma O.S.: atualiza a lista sem perder filtro e pesquisa.
   useAlteracoesOrdens(() => { void carregar(); });
 
+  // O.S. guardadas sem internet foram enviadas: atualiza a lista.
+  useEffect(() => aoEnviarOrdens(() => { void carregar(); }), [carregar]);
+
   const ordensFiltradas = ordens.filter(o => {
     const correspondeFiltro =
       filtro === 'Todas'
@@ -136,6 +143,8 @@ export default function OrdensScreen() {
           </Text>
         </View>
       </View>
+
+      <FaixaSemInternet />
 
       <View style={styles.pesquisa}>
         <Ionicons name="search" size={20} color="#64748b" />
@@ -175,6 +184,9 @@ export default function OrdensScreen() {
           <Text style={styles.info}>Carregando ordens...</Text>
         </View>
       ) : erro ? (
+        <ScrollView contentContainerStyle={[styles.lista, { flexGrow: 1 }]}>
+        {/* Sem internet e sem lista guardada: as O.S. guardadas no celular aparecem mesmo assim. */}
+        <OrdensNaFila />
         <View style={styles.centro}>
           <Ionicons
             name="alert-circle-outline"
@@ -189,6 +201,7 @@ export default function OrdensScreen() {
             <Text style={styles.tentar}>Tentar novamente</Text>
           </TouchableOpacity>
         </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={ordensFiltradas}
@@ -206,6 +219,7 @@ export default function OrdensScreen() {
               }}
             />
           }
+          ListHeaderComponent={<OrdensNaFila />}
           ListEmptyComponent={
             <Text style={styles.info}>
               Nenhuma ordem encontrada.

@@ -1,4 +1,5 @@
 import { obterToken } from './auth';
+import { comCopiaLocal } from './dadosOffline';
 
 const API_URL =
   'https://marcosboeira-001-site1.ltempurl.com';
@@ -22,9 +23,14 @@ export const CIDADES_OS = ['Taquara', 'Parobé'];
 
 let cache: RedesCaixas | null = null;
 
+// Sem internet usa a última lista guardada no celular (Nova O.S. offline).
 export async function buscarRedesCaixas(forcar = false): Promise<RedesCaixas> {
   if (cache && !forcar) return cache;
+  cache = await comCopiaLocal('redes-caixas', buscarRedesCaixasServidor);
+  return cache;
+}
 
+async function buscarRedesCaixasServidor(): Promise<RedesCaixas> {
   const token = await obterToken();
   if (!token) throw new Error('Sessão não encontrada. Faça login novamente.');
 
@@ -35,7 +41,7 @@ export async function buscarRedesCaixas(forcar = false): Promise<RedesCaixas> {
   if (!resposta.ok) throw new Error(`Não foi possível carregar as redes e caixas (HTTP ${resposta.status}).`);
 
   const dados = await resposta.json();
-  cache = {
+  return {
     cidades: Array.isArray(dados.cidades) && dados.cidades.length > 0 ? dados.cidades : CIDADES_OS,
     redes: ((dados.redes ?? []) as RedeMapa[]).map(r => ({ ...r, cidade: r.cidade ?? null })),
     caixas: ((dados.caixas ?? []) as (string | null)[][]).map(c => ({
@@ -45,7 +51,6 @@ export async function buscarRedesCaixas(forcar = false): Promise<RedesCaixas> {
       cidade: c[3] ?? null,
     })),
   };
-  return cache;
 }
 
 // Comparação da pesquisa: sem acento, maiúsculas e espaços simples.

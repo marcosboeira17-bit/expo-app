@@ -1,18 +1,21 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Image,
   ActivityIndicator, Platform, Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { buscarTecnicos, criarOrdemServico } from '../services/ordensServico';
+import { buscarTecnicos, criarOrdemServico, FalhaConexaoError, type CriarOrdemServico } from '../services/ordensServico';
+import { marcarOffline } from '../services/dadosOffline';
+import { buscarNaFila, excluirDaFila, fotosComoAssets, guardarOrdem, novaChaveEnvio } from '../services/filaOrdens';
 import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import MapinhaNovaOrdem from '../components/MapinhaNovaOrdem';
+import FaixaSemInternet from '../components/FaixaSemInternet';
 import { buscarRedesCaixas, chaveBusca, CIDADES_OS, daCidade } from '../services/redesCaixas';
 import type { PontoGps } from '../services/localizacao';
 type Opcao = { label: string; value: string };
@@ -123,6 +126,12 @@ function validarData(data: string): boolean {
 
 export default function NovaOrdemScreen() {
   const insets = useSafeAreaInsets();
+  // fila = chave de uma O.S. guardada sem internet que a pessoa quer corrigir.
+  const { fila: chaveFila } = useLocalSearchParams<{ fila?: string }>();
+  // Mesma chave em todas as tentativas desta O.S.: se a internet cair no
+  // meio do envio e ela for mandada de novo, o servidor não duplica.
+  const chaveEnvio = useRef(chaveFila || novaChaveEnvio());
+  const [corrigindo, setCorrigindo] = useState(false);
   const [titulo, setTitulo] = useState('');
   const [prioridade, setPrioridade] = useState('0');
   const [tipoServico, setTipoServico] = useState('');
@@ -147,6 +156,33 @@ export default function NovaOrdemScreen() {
     tipo: 'sucesso' | 'aviso' | 'erro';
     irParaOrdens?: boolean;
   } | null>(null);
+
+  // Corrigir O.S. guardada no celular: preenche o formulário com o que foi salvo.
+  useEffect(() => {
+    if (!chaveFila) return;
+    void buscarNaFila(chaveFila).then(o => {
+      if (!o) return;
+      const d = o.dados;
+      chaveEnvio.current = o.chaveEnvio;
+      setCorrigindo(true);
+      setTitulo(d.titulo);
+      setPrioridade(String(d.prioridade));
+      setTipoServico(d.tipoServico === null ? '' : String(d.tipoServico));
+      setLocalServico(d.localServico);
+      setDescricao(d.descricao);
+      setObservacoes(d.observacoes ?? '');
+      setRede(d.rede ?? '');
+      setCaixa(d.caixa ?? '');
+      setDataEntrega(d.dataEntrega ?? '');
+      setTurnoEntrega(d.turnoEntrega === null ? '' : String(d.turnoEntrega));
+      setTecnico(d.tecnicoResponsavelId === null ? '' : String(d.tecnicoResponsavelId));
+      setLocalizacao(d.latitude != null && d.longitude != null
+        ? { latitude: d.latitude, longitude: d.longitude, precisao: d.precisaoLocalizacao ?? null }
+        : null);
+      setFotos(fotosComoAssets(o));
+      if (o.mensagem) setMensagem({ titulo: 'O servidor recusou esta O.S.', texto: `${o.mensagem}\n\nCorrija e toque em Salvar.`, tipo: 'aviso' });
+    });
+  }, [chaveFila]);
 
   // Caixa escolhida no mapinha: a rede vem da lista de redes/caixas do mapa.
   // Local do serviço = cidade. Trocar a cidade tira rede/caixa de outra cidade.
@@ -263,34 +299,58 @@ export default function NovaOrdemScreen() {
       return;
     }
 
+    const dados: CriarOrdemServico = {
+      titulo: titulo.trim(),
+      localServico: localServico.trim(),
+      descricao: descricao.trim(),
+      prioridade: Number(prioridade),
+      tipoServico: Number(tipoServico),
+      observacoes: observacoes.trim(),
+      rede: rede.trim() || null,
+      caixa: caixa.trim() || null,
+      dataEntrega: dataEntrega.trim() || null,
+      turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
+      tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
+      latitude: localizacao?.latitude ?? null,
+      longitude: localizacao?.longitude ?? null,
+      precisaoLocalizacao: localizacao?.precisao ?? null,
+    };
+
     setSalvando(true);
     try {
       // A O.S. e as fotos vão juntas: o servidor só cria a O.S. com foto.
       setEtapa(`Enviando a O.S. com ${fotos.length} foto(s)...`);
-      const resultado = await criarOrdemServico({
-            titulo: titulo.trim(),
-            localServico: localServico.trim(),
-            descricao: descricao.trim(),
-            prioridade: Number(prioridade),
-            tipoServico: Number(tipoServico),
-            observacoes: observacoes.trim(),
-            rede: rede.trim() || null,
-            caixa: caixa.trim() || null,
-            dataEntrega: dataEntrega.trim() || null,
-            turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
-            tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
-            latitude: localizacao?.latitude ?? null,
-            longitude: localizacao?.longitude ?? null,
-            precisaoLocalizacao: localizacao?.precisao ?? null,
-          }, fotos);
+      const resultado = await criarOrdemServico({ ...dados, chaveEnvio: chaveEnvio.current }, fotos);
+      if (corrigindo) await excluirDaFila(chaveEnvio.current).catch(() => undefined);
+      chaveEnvio.current = novaChaveEnvio();
 
       setMensagem({
-        titulo: 'Ordem de Serviço cadastrada!',
-        texto: `A O.S. #${resultado.id} foi salva com sucesso.\n${fotos.length} fotografia(s) enviada(s).`,
+        titulo: resultado.repetida ? 'Esta O.S. já tinha sido enviada' : 'Ordem de Serviço cadastrada!',
+        texto: resultado.repetida
+          ? `A O.S. #${resultado.id} já estava no sistema. Nada foi duplicado.`
+          : `A O.S. #${resultado.id} foi salva com sucesso.\n${fotos.length} fotografia(s) enviada(s).`,
         tipo: 'sucesso',
         irParaOrdens: true,
       });
     } catch (erro) {
+      if (erro instanceof FalhaConexaoError && Platform.OS !== 'web') {
+        // Sem internet: guarda a O.S. e as fotos no celular e envia depois.
+        marcarOffline();
+        try {
+          setEtapa('Sem internet: guardando a O.S. no celular...');
+          await guardarOrdem(dados, fotos, chaveEnvio.current);
+          chaveEnvio.current = novaChaveEnvio();
+          setMensagem({
+            titulo: 'O.S. guardada no celular',
+            texto: `Sem internet agora. A O.S. e ${fotos.length === 1 ? 'a foto ficaram guardadas' : `as ${fotos.length} fotos ficaram guardadas`} no celular e serão enviadas sozinhas quando a internet voltar.\n\nElas aparecem em Ordens de Serviço como "Aguardando envio".`,
+            tipo: 'aviso',
+            irParaOrdens: true,
+          });
+        } catch (erroGuardar) {
+          avisar('Não foi possível guardar', erroGuardar instanceof Error ? erroGuardar.message : 'Erro ao guardar a O.S. no celular.');
+        }
+        return;
+      }
       avisar(
         'Erro ao cadastrar',
         erro instanceof Error ? erro.message : 'Não foi possível concluir a operação. Se a conexão caiu, confira a listagem antes de tentar novamente.'
@@ -308,10 +368,12 @@ export default function NovaOrdemScreen() {
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitulo}>Nova Ordem de Serviço</Text>
-          <Text style={styles.headerSubtitulo}>Cadastre a solicitação de infraestrutura</Text>
+          <Text style={styles.headerTitulo}>{corrigindo ? 'Corrigir O.S. guardada' : 'Nova Ordem de Serviço'}</Text>
+          <Text style={styles.headerSubtitulo}>{corrigindo ? 'Ainda não enviada: está guardada no celular' : 'Cadastre a solicitação de infraestrutura'}</Text>
         </View>
       </View>
+
+      <FaixaSemInternet />
 
       <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" bottomOffset={24} contentContainerStyle={[styles.conteudo, { paddingBottom: insets.bottom + 30 }]}>
         <Secao titulo="Solicitação" icone="document-text-outline">
@@ -407,7 +469,7 @@ export default function NovaOrdemScreen() {
                 </View>
               ))}
             </View>
-            <Text style={styles.fotosAviso}>As fotos são enviadas junto com a O.S.</Text>
+            <Text style={styles.fotosAviso}>As fotos são enviadas junto com a O.S. Sem internet, ficam guardadas no celular e vão depois.</Text>
           </View>
         </Secao>
         {!!etapa && <Text style={styles.etapa}>{etapa}</Text>}

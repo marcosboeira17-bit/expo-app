@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import FaixaSemInternet from '../components/FaixaSemInternet';
 
 import {
   buscarOrdemPorId,
@@ -539,6 +540,7 @@ export default function OrdemDetalhesScreen() {
           <Text style={styles.headerSubtitulo}>Ordem de serviço #{id}</Text>
         </View>
       </View>
+      <FaixaSemInternet />
 
       {carregando ? (
         <View style={styles.centro}>

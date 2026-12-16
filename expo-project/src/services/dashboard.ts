@@ -1,5 +1,6 @@
 
 import { obterToken } from './auth';
+import { comCopiaLocal } from './dadosOffline';
 
 const API_URL =
   'https://marcosboeira-001-site1.ltempurl.com';
@@ -14,7 +15,12 @@ export type ResumoDashboard = {
   pendentes?: number;
 };
 
-export async function buscarResumo():
+// Sem internet: mostra os últimos números guardados no celular.
+export async function buscarResumo(): Promise<ResumoDashboard> {
+  return comCopiaLocal('resumo', buscarResumoServidor);
+}
+
+async function buscarResumoServidor():
   Promise<ResumoDashboard> {
 
   const token = await obterToken();
