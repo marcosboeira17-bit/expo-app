@@ -212,6 +212,9 @@ export default function LoginScreen() {
 
       await salvarToken(dados.token);
 
+      // Guarda o perfil no celular (para concluir O.S. sem internet).
+      void buscarPerfilUsuario().catch(() => undefined);
+
       // 5. CONFIRMAR LOGIN
 
       console.log(
