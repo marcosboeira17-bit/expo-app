@@ -22,6 +22,7 @@ import { removerToken, sincronizarNotificacoes } from '../services/auth';
 import { contarNaoLidas } from '../services/historicoNotificacoes';
 import { useAlteracoesOrdens } from '../services/tempoReal';
 import FaixaSemInternet from '../components/FaixaSemInternet';
+import PrazoEntrega from '../components/PrazoEntrega';
 
 const AZUL = '#0d47a1';
 const AZUL_ESCURO = '#0a1f4d';
@@ -244,22 +245,7 @@ export default function HomeScreen() {
         {carregando && <ActivityIndicator color={AZUL} style={{ marginBottom: 12 }} />}
         {erro && <Text style={styles.erro}>{erro}</Text>}
         <View style={styles.gridResumo}>
-          <CardResumo
-            titulo="Pendentes"
-            filtro="Pendente"
-            valor={resumo ? String(resumo.pendentes ?? 0) : "--"}
-            icone="alert-circle-outline"
-            cor="#dc2626"
-          />
-
-          <CardResumo
-            titulo="Novas"
-            filtro="Nova"
-            valor={resumo ? String(resumo.novas) : "--"}
-            icone="add-circle-outline"
-            cor="#2563eb"
-          />
-
+          {/* Só os dois atalhos do dia a dia: Em andamento e Pendentes. */}
           <CardResumo
             titulo="Em andamento"
             filtro="EmAndamento"
@@ -269,13 +255,16 @@ export default function HomeScreen() {
           />
 
           <CardResumo
-            titulo="Concluídas"
-            filtro="Concluida"
-            valor={resumo ? String(resumo.concluidas) : "--"}
-            icone="checkmark-circle-outline"
-            cor="#16a34a"
+            titulo="Pendentes"
+            filtro="Pendente"
+            valor={resumo ? String(resumo.pendentes ?? 0) : "--"}
+            icone="alert-circle-outline"
+            cor="#dc2626"
           />
         </View>
+
+        {/* O.S. que vencem amanhã, hoje ou estão atrasadas (e o aviso ao abrir o app). */}
+        <PrazoEntrega />
 
         <Text style={styles.tituloSecao}>
           Acesso rápido

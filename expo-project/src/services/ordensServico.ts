@@ -47,6 +47,9 @@ export type OrdemServico = {
   caixa?: string | null;
   // Cabo que o operador pediu para o técnico usar
   caboSolicitado?: string | null;
+  // Prazo de entrega ("2026-12-17T00:00:00") e turno ("Manha" ou "Tarde")
+  dataEntrega?: string | null;
+  turnoEntrega?: string | null;
   // Localização (GPS) salva na O.S. - todos veem
   latitude?: number | null;
   longitude?: number | null;

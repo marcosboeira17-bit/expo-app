@@ -25,6 +25,8 @@ import { useAlteracoesOrdens } from '../services/tempoReal';
 import { aoEnviarOrdens, useAcoesFila } from '../services/filaOrdens';
 import FaixaSemInternet from '../components/FaixaSemInternet';
 import OrdensNaFila from '../components/OrdensNaFila';
+import { SELO_PRAZO, situacaoPrazo, textoDataEntrega } from '../services/prazoEntrega';
+import SeloPrazo from '../components/SeloPrazo';
 
 type Filtro = 'Todas' | 'Nova' | 'EmAndamento' | 'Pendente' | 'Concluida' | 'Arquivada';
 
@@ -294,8 +296,14 @@ export default function OrdensScreen() {
               Nenhuma ordem encontrada.
             </Text>
           }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
+          renderItem={({ item }) => {
+            const prazo = situacaoPrazo(item);
+            return (
+            <View style={[
+              styles.card,
+              // Faixa colorida à esquerda: a O.S. vence amanhã, hoje ou está atrasada.
+              prazo && { borderLeftWidth: 5, borderLeftColor: SELO_PRAZO[prazo].borda },
+            ]}>
               <View style={styles.cardTopo}>
                 <Text style={styles.cardTitulo}>
                   OS #{item.id} — {item.titulo}
@@ -310,6 +318,12 @@ export default function OrdensScreen() {
                 {nomeStatus(statusExibido(item).status)}
                 {statusExibido(item).aguardando ? ' · aguardando envio' : ''}
               </Text>
+
+              {prazo && (
+                <View style={styles.seloPrazo}>
+                  <SeloPrazo situacao={prazo} data={textoDataEntrega(item)} />
+                </View>
+              )}
 
               {item.excluida === true && (
                 <View style={styles.seloExcluida}>
@@ -361,7 +375,8 @@ export default function OrdensScreen() {
   </Text>
 </TouchableOpacity>
             </View>
-          )}
+            );
+          }}
         />
       )}
     </View>
@@ -474,6 +489,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
     marginTop: 10,
+  },
+  seloPrazo: {
+    marginTop: 6,
   },
   seloExcluida: {
     flexDirection: 'row',
