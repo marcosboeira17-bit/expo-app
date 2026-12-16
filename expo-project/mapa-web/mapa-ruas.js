@@ -89,10 +89,10 @@
       '.mr-botao.cinza{background:#8a93a6}',
       '.mr-botao:disabled{opacity:.45;cursor:default}',
       '.mr-colega{display:flex;flex-direction:column;align-items:center;cursor:pointer}',
-      // Reservas de cabo: solicitada = anel laranja tracejado; colocada = bolinha verde cheia.
+      // Reservas de cabo: solicitada = anel laranja tracejado; colocada = bolinha preta cheia.
       '.mr-reserva{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 12px "Segoe UI",Roboto,Arial,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.45)}',
       '.mr-reserva.solicitada{background:rgba(255,152,0,.18);border:3px dashed #ff9800;color:#ffb74d}',
-      '.mr-reserva.colocada{background:#16a34a;border:2px solid #fff;color:#fff}',
+      '.mr-reserva.colocada{background:#111;border:2px solid #fff;color:#fff}',
       '.mr-reserva.selecionada{outline:3px solid #fff;outline-offset:2px}',
       '.mr-colega-ic{width:30px;height:30px;border-radius:50%;background:#ff8f00;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}',
       '.mr-colega-nome{margin-top:2px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;white-space:nowrap}',
@@ -898,7 +898,8 @@
       desenharMedida();
     }
 
-    mapa.addControl({
+    // semMedir: sem a régua (ex.: mapinha das reservas, que tem o localizador no lugar).
+    if (!opcoes.semMedir) mapa.addControl({
       onAdd: function () {
         var grupo = el('div', 'maplibregl-ctrl maplibregl-ctrl-group');
         botaoMedir = el('button', 'mr-medir-bt');

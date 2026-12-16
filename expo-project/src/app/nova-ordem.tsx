@@ -12,6 +12,8 @@ import { buscarTecnicos, criarOrdemServico } from '../services/ordensServico';
 import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
+import CampoCabo from '../components/CampoCabo';
+import { NENHUM_CABO } from '../constants/cabosOpticos';
 import MapinhaNovaOrdem from '../components/MapinhaNovaOrdem';
 import CampoReservasCabo, { type PontoReserva } from '../components/CampoReservasCabo';
 import { RotuloCampo, ErroCampo, CORES_VALIDACAO } from '../components/RotuloCampo';
@@ -120,13 +122,14 @@ function Secao({ titulo, icone, children }: {
   );
 }
 
-type CampoObrigatorio = 'titulo' | 'tipoServico' | 'localServico' | 'descricao' | 'rede' | 'fotos';
+type CampoObrigatorio = 'titulo' | 'tipoServico' | 'localServico' | 'descricao' | 'rede' | 'cabo' | 'fotos';
 const NOMES_CAMPOS: Record<CampoObrigatorio, string> = {
   titulo: 'Título',
   tipoServico: 'Tipo do serviço',
   localServico: 'Cidade',
   descricao: 'Descrição',
   rede: 'Rede',
+  cabo: 'Cabo solicitado',
   fotos: 'Foto',
 };
 
@@ -149,6 +152,8 @@ export default function NovaOrdemScreen() {
   const [observacoes, setObservacoes] = useState('');
   const [rede, setRede] = useState('');
   const [caixa, setCaixa] = useState('');
+  // Cabo que o técnico deve usar (obrigatório).
+  const [cabo, setCabo] = useState<{ tipo: string; fibras: number | null }>({ tipo: '', fibras: null });
   const [localizacao, setLocalizacao] = useState<PontoGps | null>(null);
   // Reservas de cabo pedidas ao técnico (opcional), marcadas no mapinha.
   const [reservas, setReservas] = useState<PontoReserva[]>([]);
@@ -292,6 +297,8 @@ export default function NovaOrdemScreen() {
     if (!localServico.trim()) faltando.localServico = 'Selecione a cidade.';
     if (!descricao.trim()) faltando.descricao = 'Descreva o problema.';
     if (!rede.trim()) faltando.rede = 'Informe a rede (ou escolha a caixa, que a rede vem junto).';
+    if (!cabo.tipo) faltando.cabo = 'Selecione o cabo que o técnico deve usar.';
+    else if (cabo.tipo !== NENHUM_CABO && !cabo.fibras) faltando.cabo = 'Selecione a quantidade de fibras do cabo.';
     if (fotos.length < 1) faltando.fotos = 'Anexe pelo menos 1 foto.';
     setErros(faltando);
     const nomes = (Object.keys(faltando) as CampoObrigatorio[]).map(c => NOMES_CAMPOS[c]);
@@ -322,6 +329,8 @@ export default function NovaOrdemScreen() {
             observacoes: observacoes.trim(),
             rede: rede.trim(),
             caixa: caixa.trim() || null,
+            caboSolicitadoTipo: cabo.tipo,
+            caboSolicitadoFibras: cabo.tipo === NENHUM_CABO ? null : cabo.fibras,
             dataEntrega: dataEntrega.trim() || null,
             turnoEntrega: turnoEntrega === '' ? null : Number(turnoEntrega),
             tecnicoResponsavelId: tecnico === '' ? null : Number(tecnico),
@@ -394,6 +403,16 @@ export default function NovaOrdemScreen() {
             redeObrigatoria
             erroRede={erros.rede}
           />
+          <View style={{ marginBottom: 12 }}>
+            <CampoCabo
+              rotulo="Cabo solicitado"
+              tipo={cabo.tipo}
+              fibras={cabo.fibras}
+              onChange={v => { setCabo(v); if (v.tipo && (v.tipo === NENHUM_CABO || v.fibras)) limparErro('cabo'); }}
+              erro={erros.cabo}
+              desabilitado={salvando}
+            />
+          </View>
           <CampoData valor={dataEntrega} onChange={setDataEntrega} />
           <Seletor label="Turno de entrega" valor={turnoEntrega} opcoes={TURNOS} onSelecionar={setTurnoEntrega} placeholder="Selecione o turno" />
         </Secao>

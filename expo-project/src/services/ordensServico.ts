@@ -35,6 +35,8 @@ export type OrdemServico = {
   // Rede e caixa da O.S.
   rede?: string | null;
   caixa?: string | null;
+  // Cabo que o operador pediu para o técnico usar
+  caboSolicitado?: string | null;
   // Localização (GPS) salva na O.S. - todos veem
   latitude?: number | null;
   longitude?: number | null;
@@ -91,6 +93,9 @@ export type CriarOrdemServico = {
   tipoServico: number | null;
   rede: string | null;
   caixa: string | null;
+  // Cabo que o técnico deve usar (obrigatório)
+  caboSolicitadoTipo: string;
+  caboSolicitadoFibras: number | null;
   dataEntrega: string | null;
   turnoEntrega: number | null;
   tecnicoResponsavelId: number | null;

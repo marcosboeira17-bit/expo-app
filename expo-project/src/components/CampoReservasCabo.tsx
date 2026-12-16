@@ -9,7 +9,7 @@ import MapaWebView, { type ReservaMapa } from './MapaWebView';
 // "solicitar": quem abre a O.S. toca no mapa onde quer reserva.
 // "colocar":   o técnico toca onde deixou a reserva (no fechamento).
 // "ver":       só mostra.
-// Solicitada = anel laranja tracejado; colocada = bolinha verde.
+// Solicitada = anel laranja tracejado; colocada = bolinha preta.
 // As duas aparecem juntas: dá para ver se a reserva ficou em outro lugar.
 
 export type PontoReserva = { latitude: number; longitude: number; anotacao: string };
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   legendaTexto: { color: '#475569', fontSize: 12 },
   icone: { width: 16, height: 16, borderRadius: 8 },
   solicitada: { borderWidth: 2, borderStyle: 'dashed', borderColor: '#ff9800', backgroundColor: '#fff4e5' },
-  colocada: { backgroundColor: '#16a34a', borderWidth: 2, borderColor: '#16a34a' },
+  colocada: { backgroundColor: '#111', borderWidth: 2, borderColor: '#111' },
   mapa: { height: 300, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 8 },
   linha: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   numero: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginTop: 6 },

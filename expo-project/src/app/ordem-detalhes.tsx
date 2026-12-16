@@ -17,7 +17,7 @@ import {
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
 import CampoCabo from '../components/CampoCabo';
 import CampoReservasCabo, { type PontoReserva } from '../components/CampoReservasCabo';
-import { NENHUM_CABO } from '../constants/cabosOpticos';
+import { NENHUM_CABO, separarCabo } from '../constants/cabosOpticos';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -174,6 +174,8 @@ export default function OrdemDetalhesScreen() {
           if (ativo) {
             setOrdem(dados);
             setServicoExecutado(dados.servicoExecutado ?? '');
+            // Fechamento já vem com o cabo que o operador pediu (o técnico pode trocar).
+            setCabo(separarCabo(dados.caboUtilizado ?? dados.caboSolicitado));
           }
         } catch (e) {
           if (ativo) {
@@ -972,6 +974,7 @@ export default function OrdemDetalhesScreen() {
             <Campo titulo="Prioridade" valor={ordem.prioridade} />
             <Campo titulo="Rede" valor={ordem.rede} />
             <Campo titulo="Caixa" valor={ordem.caixa} />
+            {ordem.caboSolicitado ? <Campo titulo="Cabo solicitado" valor={ordem.caboSolicitado} /> : null}
             <Campo titulo="Observações" valor={ordem.observacoes} />
             {ordem.status === 'Pendente' || ordem.observacaoPendencia ? (
               <Campo titulo="Pendência apontada pelo projetista" valor={ordem.observacaoPendencia} />

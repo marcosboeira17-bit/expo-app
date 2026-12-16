@@ -4,27 +4,28 @@ import { Ionicons } from '@expo/vector-icons';
 import { RotuloCampo, ErroCampo, CORES_VALIDACAO } from './RotuloCampo';
 import { FIBRAS_CABO, NENHUM_CABO, TIPOS_CABO } from '../constants/cabosOpticos';
 
-// Cabo óptico utilizado (obrigatório no fechamento): tipo + quantidade de fibras.
-// "Não foi usado cabo" dispensa as fibras.
-export default function CampoCabo({ tipo, fibras, onChange, erro, desabilitado = false }: {
+// Cabo óptico (solicitado na abertura / utilizado no fechamento): tipo + quantidade de fibras.
+// "Sem cabo" dispensa as fibras.
+export default function CampoCabo({ tipo, fibras, onChange, erro, desabilitado = false, rotulo = 'Cabo utilizado' }: {
   tipo: string;
   fibras: number | null;
   onChange: (v: { tipo: string; fibras: number | null }) => void;
   erro?: string | null;
   desabilitado?: boolean;
+  rotulo?: string;
 }) {
   const [aberto, setAberto] = useState<'tipo' | 'fibras' | null>(null);
   const precisaFibras = !!tipo && tipo !== NENHUM_CABO;
 
   return (
     <View style={styles.campo}>
-      <RotuloCampo texto="Cabo utilizado" obrigatorio />
+      <RotuloCampo texto={rotulo} obrigatorio />
       <TouchableOpacity
         style={[styles.seletor, !!erro && !tipo && styles.comErro]}
         onPress={() => setAberto('tipo')}
         disabled={desabilitado}
         accessibilityRole="button"
-        accessibilityLabel={`Cabo utilizado: ${tipo || 'não escolhido'}`}
+        accessibilityLabel={`${rotulo}: ${tipo || 'não escolhido'}`}
       >
         <Ionicons name="git-commit-outline" size={18} color="#64748b" style={{ marginRight: 8 }} />
         <Text style={[styles.texto, !tipo && styles.placeholder]}>{tipo || 'Selecione o tipo de cabo'}</Text>
@@ -51,7 +52,7 @@ export default function CampoCabo({ tipo, fibras, onChange, erro, desabilitado =
       <Modal visible={aberto !== null} transparent animationType="fade" onRequestClose={() => setAberto(null)}>
         <TouchableOpacity style={styles.fundo} activeOpacity={1} onPress={() => setAberto(null)}>
           <View style={styles.cartao}>
-            <Text style={styles.titulo}>{aberto === 'fibras' ? 'Quantidade de fibras' : 'Cabo utilizado'}</Text>
+            <Text style={styles.titulo}>{aberto === 'fibras' ? 'Quantidade de fibras' : rotulo}</Text>
             <ScrollView style={{ maxHeight: 440 }}>
               {aberto === 'tipo' && TIPOS_CABO.map(t => (
                 <TouchableOpacity key={t} style={styles.opcao} onPress={() => {
