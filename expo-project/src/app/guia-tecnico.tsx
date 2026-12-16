@@ -147,7 +147,8 @@ export default function GuiaTecnicoScreen() {
           </Paragrafo>
           <Paragrafo>
             Uma perna do 1/2 alimenta o <Text style={styles.negrito}>splitter 1/8</Text> da CEO 1. A outra perna segue na fibra <Text style={[styles.negrito, { color: VERDE }]}>verde</Text> até
-            a <Text style={styles.negrito}>CEO 2</Text> e liga no splitter 1/8 dela (−10,5 dB). Cada 1/8 alimenta <Text style={styles.negrito}>8 CTOs</Text>.
+            a <Text style={styles.negrito}>CEO 2</Text> e liga no splitter 1/8 dela (−10,5 dB). Cada 1/8 alimenta <Text style={styles.negrito}>8 CTOs</Text>,
+            e todas as CTOs da rede comum são <Text style={styles.negrito}>1/8</Text> (−10,5 dB).
           </Paragrafo>
           <Paragrafo>
             A fibra <Text style={[styles.negrito, { color: AMARELO }]}>amarela</Text> entre a CEO 1 e a CEO 2 é <Text style={styles.negrito}>reserva</Text>. A <Text style={[styles.negrito, { color: AMARELO }]}>amarela</Text> que vem da OLT até a CEO 1 fica
@@ -155,8 +156,9 @@ export default function GuiaTecnicoScreen() {
           </Paragrafo>
           <Paragrafo>
             É <Text style={styles.negrito}>balanceada</Text> porque todos os ramos passam pelos mesmos splitters: a perda é igual em
-            todos os caminhos (3,7 + 10,5 = 14,2 dB), então todas as CTOs ficam com o mesmo sinal,
-            cerca de <Text style={styles.negrito}>−18 dBm</Text> no exemplo. Uma CTO com sinal bem diferente das outras indica
+            todos os caminhos. Até a CTO são 3,7 + 10,5 = 14,2 dB, então todas as CTOs ficam com o
+            mesmo sinal, cerca de <Text style={styles.negrito}>−18 dBm</Text> no exemplo. Somando o 1/8 da CTO, a perda
+            dos splitters até o cliente é 3,7 + 10,5 + 10,5 = <Text style={styles.negrito}>24,7 dB</Text>. Uma CTO com sinal bem diferente das outras indica
             problema no caminho dela.
           </Paragrafo>
         </Secao>
