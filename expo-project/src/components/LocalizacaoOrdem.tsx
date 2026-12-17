@@ -79,7 +79,7 @@ export default function LocalizacaoOrdem({ ordem, formatarData, onAtualizada }: 
               <MapaWebView
                 key={`${lat},${lon}`}
                 dentroDeRolagem
-                extras={{ compacto: true }}
+                extras={{ compacto: true, semTopo: true }}
                 ponto={{ lat, lon, titulo: `O.S. #${ordem.id} - ${ordem.titulo}`, linhas: ordem.localServico ? [`Local: ${ordem.localServico}`] : [] }}
               />
             </View>

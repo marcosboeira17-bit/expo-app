@@ -237,6 +237,8 @@
     busca.appendChild(listaResultados);
     // semFiltros: só a pesquisa no topo (ex.: mapinha da Nova O.S. do app).
     if (opcoes.semFiltros) barraCidades.style.display = 'none';
+    // semTopo: sem filtros e sem pesquisa (ex.: mapinha do detalhe da O.S.).
+    if (opcoes.semTopo) topo.style.display = 'none';
     topo.appendChild(barraCidades);
     topo.appendChild(busca);
 

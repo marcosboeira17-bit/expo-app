@@ -25,6 +25,8 @@ export type OpcoesExtrasMapa = {
   compacto?: boolean;
   // Esconde os botões de filtro (CTO, CEO...): fica só a pesquisa.
   semFiltros?: boolean;
+  // Sem filtros e sem pesquisa: só o mapa e os botões ao lado.
+  semTopo?: boolean;
   // Mostra "Usar esta caixa na O.S." no cartão da caixa.
   escolherCaixa?: boolean;
   // Abre já na posição do aparelho (GPS) em vez da cidade inteira.
