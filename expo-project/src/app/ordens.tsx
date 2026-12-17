@@ -202,6 +202,16 @@ export default function OrdensScreen() {
             <Text style={styles.limparRede}>Limpar</Text>
           </TouchableOpacity>
         )}
+        <TouchableOpacity
+          style={styles.botaoNovaOs}
+          onPress={() => router.push('/nova-ordem')}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Nova ordem de serviço"
+        >
+          <Ionicons name="add" size={20} color="#fff" />
+          <Text style={styles.botaoNovaOsTexto}>O.S.</Text>
+        </TouchableOpacity>
       </View>
 
       <Modal visible={escolhendoRede} transparent animationType="fade" onRequestClose={() => setEscolhendoRede(false)}>
@@ -536,6 +546,8 @@ const styles = StyleSheet.create({
   botaoRedeTexto: { color: '#334155', fontSize: 13, fontWeight: '600' },
   botaoRedeTextoAtivo: { color: '#fff' },
   limparRede: { color: '#0d47a1', fontWeight: '600', fontSize: 13 },
+  botaoNovaOs: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#1e6bff', borderRadius: 20, paddingLeft: 12, paddingRight: 16, paddingVertical: 8, elevation: 4, shadowColor: '#1e6bff', shadowOpacity: 0.4, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+  botaoNovaOsTexto: { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
   modalFundo: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 24 },
   modalCartao: { backgroundColor: '#fff', borderRadius: 16, padding: 18, maxWidth: 460, width: '100%', alignSelf: 'center' },
   modalTitulo: { fontSize: 17, fontWeight: 'bold', color: '#0f172a', marginBottom: 8 },
