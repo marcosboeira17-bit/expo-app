@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import { ActivityIndicator, Alert, Platform, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -80,7 +81,7 @@ export default function MapaScreen() {
               await ligarCompartilhamento();
               setCompartilhando(true);
             } catch (e) {
-              Alert.alert('Localização', e instanceof Error ? e.message : 'Não foi possível ligar.');
+              Alert.alert('Localização', mensagemErro(e, 'Não foi possível ligar.'));
             } finally {
               setMudando(false);
             }

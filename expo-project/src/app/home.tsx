@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import {
   View,
   Text,
@@ -87,7 +88,7 @@ export default function HomeScreen() {
       const dados = await buscarResumo();
       setResumo(dados);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Falha ao consultar o dashboard.');
+      setErro(mensagemErro(e, 'Falha ao consultar o dashboard.'));
       setResumo(null);
     } finally {
       setCarregando(false);

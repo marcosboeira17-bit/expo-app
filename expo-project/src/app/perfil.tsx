@@ -1,4 +1,5 @@
 import React, { useCallback, useState, useRef } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import {
   View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
   StyleSheet, RefreshControl,
@@ -64,7 +65,7 @@ export default function PerfilScreen() {
       } catch (e) {
         if (!ativo) return;
         setSessaoInvalida(e instanceof SessaoInvalidaError);
-        setErro(e instanceof Error ? e.message : 'Não foi possível consultar o perfil.');
+        setErro(mensagemErro(e, 'Não foi possível consultar o perfil.'));
       } finally {
         if (ativo) setCarregando(false);
       }

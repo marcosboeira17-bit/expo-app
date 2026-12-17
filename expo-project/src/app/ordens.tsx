@@ -22,7 +22,7 @@ import {
   OrdemServico,
 } from '../services/ordensServico';
 import { useAlteracoesOrdens } from '../services/tempoReal';
-import { aoEnviarOrdens, useAcoesFila } from '../services/filaOrdens';
+import { aoEnviarOrdens, useAcoesFila, mensagemErro } from '../services/filaOrdens';
 import FaixaSemInternet from '../components/FaixaSemInternet';
 import OrdensNaFila from '../components/OrdensNaFila';
 import { SELO_PRAZO, situacaoPrazo, textoDataEntrega } from '../services/prazoEntrega';
@@ -103,7 +103,7 @@ export default function OrdensScreen() {
       setOrdens(dados);
     } catch (e) {
       setErro(
-        e instanceof Error ? e.message : 'Erro ao consultar ordens.'
+        mensagemErro(e, 'Erro ao consultar ordens.')
       );
     } finally {
       setCarregando(false);

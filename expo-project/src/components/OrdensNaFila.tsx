@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { formatarDataHora } from '../services/dadosOffline';
-import { enviarFila, excluirDaFila, useFilaOrdens, type OrdemNaFila } from '../services/filaOrdens';
+import { enviarFila, excluirDaFila, useFilaOrdens, type OrdemNaFila, mensagemErro } from '../services/filaOrdens';
 
 // ==========================================
 // O.S. GUARDADAS NO CELULAR (AGUARDANDO ENVIO)
@@ -48,7 +48,7 @@ function Cartao({ ordem, onErro }: { ordem: OrdemNaFila; onErro: (m: string) => 
         <View style={styles.botoes}>
           <Text style={styles.pergunta}>Apagar esta O.S. do celular? Ela não foi enviada.</Text>
           <TouchableOpacity style={[styles.botao, styles.botaoPerigo]} onPress={() => {
-            void excluirDaFila(ordem.chaveEnvio).catch(e => onErro(e instanceof Error ? e.message : 'Não foi possível apagar.'));
+            void excluirDaFila(ordem.chaveEnvio).catch(e => onErro(mensagemErro(e, 'Não foi possível apagar.')));
           }}>
             <Text style={styles.botaoPerigoTexto}>Apagar</Text>
           </TouchableOpacity>

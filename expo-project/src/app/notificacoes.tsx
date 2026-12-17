@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Platform, Linking, FlatList, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -67,7 +68,7 @@ export default function NotificacoesScreen() {
       setNaoLidas(dados.naoLidas);
     } catch (e) {
       if (e instanceof SessaoInvalidaError) { router.replace('/'); return; }
-      setErroLista(e instanceof Error ? e.message : 'Não foi possível carregar as notificações.');
+      setErroLista(mensagemErro(e, 'Não foi possível carregar as notificações.'));
     } finally {
       setCarregando(false); setAtualizando(false);
     }
@@ -99,7 +100,7 @@ export default function NotificacoesScreen() {
       setNaoLidas(restantes);
       setItens((atual) => atual.map((n) => (n.paraMim ? { ...n, lida: true } : n)));
     } catch (e) {
-      setErroLista(e instanceof Error ? e.message : 'Não foi possível marcar como lidas.');
+      setErroLista(mensagemErro(e, 'Não foi possível marcar como lidas.'));
     }
   }
 
@@ -119,7 +120,7 @@ export default function NotificacoesScreen() {
       }
     } catch (e) {
       setErro(true);
-      setMensagem(e instanceof Error ? e.message : 'Não foi possível concluir a operação.');
+      setMensagem(mensagemErro(e, 'Não foi possível concluir a operação.'));
     } finally {
       bloqueio.current = false; setOcupado(false);
     }

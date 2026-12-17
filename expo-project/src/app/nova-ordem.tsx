@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { buscarTecnicos, criarOrdemServico, FalhaConexaoError, MAXIMO_FOTOS_ABERTURA, type CriarOrdemServico } from '../services/ordensServico';
 import { marcarOffline } from '../services/dadosOffline';
-import { buscarNaFila, excluirDaFila, fotosComoAssets, guardarOrdem, novaChaveEnvio } from '../services/filaOrdens';
+import { buscarNaFila, excluirDaFila, fotosComoAssets, guardarOrdem, novaChaveEnvio, mensagemErro } from '../services/filaOrdens';
 import CampoData from '../components/CampoData';
 import CampoLocalizacao from '../components/CampoLocalizacao';
 import CampoRedeCaixa from '../components/CampoRedeCaixa';
@@ -272,7 +272,7 @@ export default function NovaOrdemScreen() {
         limparErro('fotos');
       }
     } catch (erro) {
-      avisar('Erro ao selecionar', erro instanceof Error ? erro.message : 'Não foi possível selecionar imagens.');
+      avisar('Erro ao selecionar', mensagemErro(erro, 'Não foi possível selecionar imagens.'));
     }
   }
 
@@ -290,7 +290,7 @@ export default function NovaOrdemScreen() {
         limparErro('fotos');
       }
     } catch (erro) {
-      avisar('Câmera indisponível', erro instanceof Error ? erro.message : 'Não foi possível abrir a câmera.');
+      avisar('Câmera indisponível', mensagemErro(erro, 'Não foi possível abrir a câmera.'));
     }
   }
 
@@ -302,7 +302,7 @@ export default function NovaOrdemScreen() {
       setTecnicos(dados.map(item => ({ label: item.nome, value: String(item.id) })));
     } catch (erro) {
       setTecnicos([]);
-      setErroTecnicos(erro instanceof Error ? erro.message : 'Erro ao carregar técnicos.');
+      setErroTecnicos(mensagemErro(erro, 'Erro ao carregar técnicos.'));
     } finally {
       setCarregandoTecnicos(false);
     }
@@ -406,13 +406,13 @@ export default function NovaOrdemScreen() {
             irParaOrdens: true,
           });
         } catch (erroGuardar) {
-          avisar('Não foi possível guardar', erroGuardar instanceof Error ? erroGuardar.message : 'Erro ao guardar a O.S. no celular.');
+          avisar('Não foi possível guardar', mensagemErro(erroGuardar, 'Erro ao guardar a O.S. no celular.'));
         }
         return;
       }
       avisar(
         'Erro ao cadastrar',
-        erro instanceof Error ? erro.message : 'Não foi possível concluir a operação. Se a conexão caiu, confira a listagem antes de tentar novamente.'
+        mensagemErro(erro, 'Não foi possível concluir a operação. Se a conexão caiu, confira a listagem antes de tentar novamente.')
       );
     } finally {
       enviandoRef.current = false;

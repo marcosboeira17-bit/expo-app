@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -121,7 +122,7 @@ export default function MapaWebView({
       if (colegasAtuais.current !== 'null') js(`window.receberColegas(${colegasAtuais.current})`);
       enviarReservas();
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não foi possível abrir o mapa.');
+      setErro(mensagemErro(e, 'Não foi possível abrir o mapa.'));
     } finally {
       setCarregando(false);
     }
@@ -135,7 +136,7 @@ export default function MapaWebView({
       js(`window.receberCidade(${id}, ${texto})`);
       if (antigo) js(`window.mostrarAviso(${JSON.stringify('Sem internet: mapa salvo pode estar desatualizado.')}, 6)`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'erro desconhecido';
+      const msg = mensagemErro(e, 'erro desconhecido');
       js(`window.erroCidade(${id}, ${JSON.stringify(msg)})`);
     }
   }, [js]);
@@ -145,7 +146,7 @@ export default function MapaWebView({
       const { texto } = await obterCaixas();
       js(`window.receberCaixas(${texto})`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'erro desconhecido';
+      const msg = mensagemErro(e, 'erro desconhecido');
       js(`window.erroCaixas(${JSON.stringify(msg)})`);
     }
   }, [js]);

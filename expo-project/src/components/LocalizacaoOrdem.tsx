@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -61,7 +62,7 @@ export default function LocalizacaoOrdem({ ordem, formatarData, onAtualizada }: 
         ? ' A precisão ficou baixa; se puder, salve de novo em céu aberto.' : '';
       setMensagem({ texto: r.mensagem + ruim, erro: false });
     } catch (e) {
-      setMensagem({ texto: e instanceof Error ? e.message : 'Não foi possível salvar a localização.', erro: true });
+      setMensagem({ texto: mensagemErro(e, 'Não foi possível salvar a localização.'), erro: true });
     } finally {
       setSalvando(false);
     }

@@ -60,7 +60,14 @@ export type AcaoNaFila = {
 export function ehFalhaConexao(erro: unknown): boolean {
   if (erro instanceof FalhaConexaoError || erro instanceof TypeError) return true;
   const msg = erro instanceof Error ? erro.message : '';
-  return /network request failed|failed to fetch|network|internet|timeout|tempo esgotado|abort|HTTP 5\d\d|HTTP 408|HTTP 429/i.test(msg);
+  return /network request failed|failed to fetch|fetch failed|network|internet|timeout|timed out|tempo esgotado|abort|unknownhost|unable to resolve|no address associated|java\.net|socket|connect|ssl|econn|enotfound|HTTP 5\d\d|HTTP 408|HTTP 429/i.test(msg);
+}
+
+// Texto para mostrar na tela: erro de conexão vira uma frase simples em português
+// (nada de "fetch failed: java.net..."); os outros mantêm a mensagem do servidor.
+export function mensagemErro(erro: unknown, padrao: string): string {
+  if (ehFalhaConexao(erro)) return 'Sem internet no momento. Tente de novo quando a conexão voltar.';
+  return erro instanceof Error && erro.message ? erro.message : padrao;
 }
 
 // ------------------------------------------

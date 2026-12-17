@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Modal, FlatList, ActivityIndicator,
 } from 'react-native';
@@ -42,7 +43,7 @@ export default function CampoRedeCaixa({ rede, caixa, onChange, desabilitado = f
     try {
       setDados(await buscarRedesCaixas(forcar));
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não foi possível carregar as redes e caixas.');
+      setErro(mensagemErro(e, 'Não foi possível carregar as redes e caixas.'));
     } finally {
       setCarregando(false);
     }

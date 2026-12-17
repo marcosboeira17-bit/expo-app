@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { mensagemErro } from '../services/filaOrdens';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { buscarFeedbacks, enviarFeedback, type ListaFeedbacks } from '../services/ordensServico';
@@ -56,7 +57,7 @@ export default function FeedbackOrdem({ ordemServicoId, onEnviado, versao = 0 }:
       if (!montado.current) return;
       setDados(lista);
     } catch (e) {
-      if (montado.current) setErro(e instanceof Error ? e.message : 'Não foi possível carregar os feedbacks.');
+      if (montado.current) setErro(mensagemErro(e, 'Não foi possível carregar os feedbacks.'));
     } finally {
       if (montado.current) setCarregando(false);
     }
@@ -95,7 +96,7 @@ export default function FeedbackOrdem({ ordemServicoId, onEnviado, versao = 0 }:
         onEnviado?.(lista.media, lista.total);
       }
     } catch (e) {
-      if (montado.current) setErro(e instanceof Error ? e.message : 'Não foi possível enviar o feedback.');
+      if (montado.current) setErro(mensagemErro(e, 'Não foi possível enviar o feedback.'));
     } finally {
       if (montado.current) setEnviando(false);
     }

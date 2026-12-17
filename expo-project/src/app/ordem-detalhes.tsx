@@ -39,7 +39,7 @@ import {
 } from '../services/ordensServico';
 import { marcarLidasDaOrdem } from '../services/historicoNotificacoes';
 import { useAlteracoesOrdens } from '../services/tempoReal';
-import { aoEnviarOrdens, descartarAcao, ehFalhaConexao, enviarFila, guardarAcao, useAcoesFila, usuarioDoLogin, type AcaoNaFila } from '../services/filaOrdens';
+import { aoEnviarOrdens, descartarAcao, ehFalhaConexao, enviarFila, guardarAcao, useAcoesFila, usuarioDoLogin, type AcaoNaFila, mensagemErro } from '../services/filaOrdens';
 import { perfilGuardado } from '../services/auth';
 import { formatarDataHora, marcarOffline } from '../services/dadosOffline';
 
@@ -224,7 +224,7 @@ export default function OrdemDetalhesScreen() {
           }
         } catch (e) {
           if (ativo) {
-            setErro(e instanceof Error ? e.message : 'Erro ao consultar a ordem.');
+            setErro(mensagemErro(e, 'Erro ao consultar a ordem.'));
           }
         } finally {
           if (ativo) setCarregando(false);
@@ -297,10 +297,10 @@ export default function OrdemDetalhesScreen() {
             setSucesso('Sem internet: o início ficou guardado no celular e vai ser enviado sozinho quando a conexão voltar.');
           }
         } catch (erroGuardar) {
-          if (sessaoTela.current === sessao) setErroInicio(erroGuardar instanceof Error ? erroGuardar.message : 'Não foi possível guardar o início.');
+          if (sessaoTela.current === sessao) setErroInicio(mensagemErro(erroGuardar, 'Não foi possível guardar o início.'));
         }
       } else if (sessaoTela.current === sessao) {
-        setErroInicio(e instanceof Error ? e.message : 'Não foi possível iniciar a O.S.');
+        setErroInicio(mensagemErro(e, 'Não foi possível iniciar a O.S.'));
       }
     } finally {
       if (operacao.current === sessao) operacao.current = null;
@@ -354,7 +354,7 @@ export default function OrdemDetalhesScreen() {
       });
       if (erros.length) setErroInicio([...new Set(erros)].join(' '));
     } catch (e) {
-      if (sessaoTela.current === sessao) setErroInicio(e instanceof Error ? e.message : 'Não foi possível selecionar a foto.');
+      if (sessaoTela.current === sessao) setErroInicio(mensagemErro(e, 'Não foi possível selecionar a foto.'));
     } finally {
       selecaoEmCurso.current = false;
       if (sessaoTela.current === sessao) setSelecionandoFotos(false);
@@ -404,7 +404,7 @@ export default function OrdemDetalhesScreen() {
       setSucesso(resultado.mensagem);
     } catch (e) {
       if (sessaoTela.current !== sessao) return;
-      setErroEdicao(e instanceof Error ? e.message : 'Não foi possível salvar a edição.');
+      setErroEdicao(mensagemErro(e, 'Não foi possível salvar a edição.'));
     } finally {
       if (operacao.current === sessao) operacao.current = null;
       if (sessaoTela.current === sessao) setSalvandoEdicao(false);
@@ -445,7 +445,7 @@ export default function OrdemDetalhesScreen() {
       setSucesso(resultado.mensagem);
     } catch (e) {
       if (sessaoTela.current === sessao) {
-        setErroExclusao(e instanceof Error ? e.message : 'Não foi possível excluir a O.S.');
+        setErroExclusao(mensagemErro(e, 'Não foi possível excluir a O.S.'));
       }
     } finally {
       if (operacao.current === sessao) operacao.current = null;
@@ -498,7 +498,7 @@ export default function OrdemDetalhesScreen() {
       setObservacaoPendencia('');
     } catch (e) {
       if (sessaoTela.current === sessao) {
-        setErroRevisao(e instanceof Error ? e.message : 'Não foi possível salvar a revisão.');
+        setErroRevisao(mensagemErro(e, 'Não foi possível salvar a revisão.'));
       }
     } finally {
       if (operacao.current === sessao) operacao.current = null;
@@ -574,7 +574,7 @@ export default function OrdemDetalhesScreen() {
           fotosRestantes = fotosRestantes.filter(item => item !== foto);
         } catch (e) {
           if (ehFalhaConexao(e)) throw e;
-          const detalhe = e instanceof Error ? e.message : 'Falha no envio.';
+          const detalhe = mensagemErro(e, 'Falha no envio.');
           throw new Error(`Foto ${i + 1}: ${detalhe} A O.S. não foi concluída. Confira a galeria e tente novamente.`);
         }
         if (sessaoTela.current !== sessao) return;
@@ -619,10 +619,10 @@ export default function OrdemDetalhesScreen() {
             setSucesso(`Sem internet: a conclusão${fotosRestantes.length ? ` e ${fotosRestantes.length === 1 ? 'a foto' : `as ${fotosRestantes.length} fotos`}` : ''} ficaram guardadas no celular e vão ser enviadas sozinhas quando a conexão voltar.`);
           }
         } catch (erroGuardar) {
-          if (sessaoTela.current === sessao) setErroInicio(erroGuardar instanceof Error ? erroGuardar.message : 'Não foi possível guardar a conclusão.');
+          if (sessaoTela.current === sessao) setErroInicio(mensagemErro(erroGuardar, 'Não foi possível guardar a conclusão.'));
         }
       } else if (sessaoTela.current === sessao) {
-        setErroInicio(e instanceof Error ? e.message : 'Não foi possível concluir a O.S.');
+        setErroInicio(mensagemErro(e, 'Não foi possível concluir a O.S.'));
       }
     } finally {
       if (operacao.current === sessao) operacao.current = null;
